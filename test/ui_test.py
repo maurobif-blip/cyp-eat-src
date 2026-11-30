@@ -662,7 +662,7 @@ with sync_playwright() as pw:
     p.evaluate("queue({ kind: 'start_clean', confirm: 'START' }); render()"); p.wait_for_timeout(1500)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); live = [e for e in db['entries'] if not e.get('del')]
     assert sorted(e['data']['no'] for e in live) == notes0 and all(e['type'] == 'note' for e in live), [e['key'] for e in live if e['type'] != 'note']
-    t = body(p); assert p.locator('.cyp-stat__figure').first.inner_text() == '0' and 'Canteens this week' in t, t[:900]
+    t = body(p); fig = p.locator('.cyp-stat__figure').first.inner_text(); assert fig.strip() in ('–', '-', '') and 'Canteens this week' in t, (fig, t[:300])
     assert p.evaluate("view().entries.every(e => e.type === 'note')") and p.evaluate("view().names.length") == 2 and p.evaluate("(view().comments || []).length") >= 1
     shot(p, '30_start_clean')
     # beta 1.7 (Daniela, 26/11): undo the data of today, and a day when nobody of the team was at the centre

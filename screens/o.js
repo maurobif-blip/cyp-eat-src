@@ -33,17 +33,21 @@ function accGaps(a) {
   if (a.staffMiss) out.push('kitchen staff who ate on ' + plural(a.staffMiss, 'day', 'days'));
   return out;
 }
+/* a tile with a text figure (a percentage, or – when there is nothing to compare): no counting animation */
+function statTxt(label, txt, note) { return '<div class="cyp-stat"><span class="cyp-stat__label label-caps">' + label + '</span><span class="cyp-stat__figure figure num">' + txt + '</span><span class="cyp-stat__note">' + note + '</span></div>'; }
 SCREENS.overview = function () {
   var db = view(), cs = canteens(db), wide = WIDE.matches, t = todayStr(), mon = S.week;
   var accs = cs.map(function (c) { return eatAccount(db, c.id, mon, t); });
   var sel = cs.some(function (c) { return c.id === S.ovC; }) ? S.ovC : '';
-  var tot = { eaten: 0, plan: 0, past: 0, done: 0, miss: 0, missP: 0, notes: 0, unacc: 0 };
-  accs.forEach(function (a) { tot.eaten += a.eaten; tot.plan += a.planP; tot.past += a.past; tot.done += a.done; tot.miss += a.missing.length; tot.unacc += a.unacc; a.missing.forEach(function (m) { tot.missP += m.portions || 0; }); tot.notes += a.notes; if (a.fridge) tot.fridges = (tot.fridges || 0) + 1; });
+  var tot = { eaten: 0, plan: 0, eatenPl: 0, eatenDays: 0, open: 0, past: 0, done: 0, miss: 0, missP: 0, notes: 0, unacc: 0 };
+  accs.forEach(function (a) { tot.eaten += a.eaten; tot.plan += a.planP; tot.eatenPl += a.eatenPl; tot.eatenDays += a.eatenDays; tot.open += a.past - a.absent - a.skip; tot.past += a.past; tot.done += a.done; tot.miss += a.missing.length; tot.unacc += a.unacc; a.missing.forEach(function (m) { tot.missP += m.portions || 0; }); tot.notes += a.notes; if (a.fridge) tot.fridges = (tot.fridges || 0) + 1; });
   var notes = eatNotes(db, mon, eatAddDays(mon, 6)), gaps = eatNoteGaps(db);
   var out = title('Overview') + weekBar();
   /* the four numbers of the week */
   out += '<div class="cyp-tiles ovtiles">' +
-    stat('Portions eaten', tot.eaten, tot.plan ? 'menu of the week: ' + nf(tot.plan) + ' on the same days' : 'counted this week') +
+    /* beta 1.20 (Mauro, 30/11: a total of portions says nothing while days are not counted): the portions eaten against the menu of the
+       week on the same counted days, and how many open days were counted */
+    statTxt('Eaten against the menu', tot.plan ? Math.round(100 * tot.eatenPl / tot.plan) + '%' : '–', (tot.plan ? 'of the portions of the menu of the week, on the counted days · ' : 'no menu of the week · ') + tot.eatenDays + ' of ' + plural(tot.open, 'open day', 'open days') + ' counted') +
     stat('Days complete', tot.done, 'of ' + plural(tot.past, 'day', 'days') + ' so far, all canteens') +
     stat('Short in the fridge', tot.miss, tot.miss ? plural(tot.miss, 'food', 'foods').replace(/^\d+ /, '') + ' above the margin' + (tot.missP ? ', about ' + nf(tot.missP) + ' portions' : '') : (tot.fridges ? 'in ' + plural(tot.fridges, 'fridge count', 'fridge counts') + ' of ' + cs.length + ' canteens' : 'no fridge counted yet this week')) +
     stat('Delivery notes', notes.length, gaps.length ? 'numbers not saved: ' + esc(gapsText(gaps)) : 'this week') + '</div>';
@@ -51,14 +55,14 @@ SCREENS.overview = function () {
   var rows = [], go = [], cards = '';
   cs.forEach(function (c, i) {
     var a = accs[i], nm = '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>';
-    var por = a.eatenDays ? nf(a.eaten) + (a.planP ? ' of ' + nf(a.planP) : '') : '–', una = a.cookedDays ? (a.unacc ? (a.unaccBig ? tag('warn', sg(a.unacc)) : sg(a.unacc)) : '0') : '–';
+    var por = a.eatenDays ? nf(Math.round(a.eaten / a.eatenDays)) + ' a day, ' + plural(a.eatenDays, 'day', 'days') + (a.planP ? ' · ' + Math.round(100 * a.eatenPl / a.planP) + '% of the menu' : '') : '–', una = a.cookedDays ? (a.unacc ? (a.unaccBig ? tag('warn', sg(a.unacc)) : sg(a.unacc)) : '0') : '–';
     var fr = a.fridge ? (a.missing.length ? shortTag(a) : tag('ok', WD[eatWeekday(a.fridge)])) : (a.ended ? 'Not counted' : 'Not yet');
     rows.push([nm, verdictTag(a), dayDots(a), a.done + ' of ' + a.past, por, una, a.plan ? 'Yes' : 'No', fr]); go.push(openAt(c));
     cards += '<a href="#" class="cyp-card cyp-card--stack ovc ' + placeClass(c.id) + '" ' + openAt(c) + '><span class="ovc__head">' + nm + verdictTag(a) + goIc() + '</span>' + dayDots(a) +
-      '<dl class="cyp-kv"><div><dt>Days complete</dt><dd>' + a.done + ' of ' + a.past + '</dd></div><div><dt>Portions eaten</dt><dd>' + por + '</dd></div><div><dt>Not accounted</dt><dd>' + una + '</dd></div><div><dt>Fridge</dt><dd>' + fr + '</dd></div></dl></a>';
+      '<dl class="cyp-kv"><div><dt>Days complete</dt><dd>' + a.done + ' of ' + a.past + '</dd></div><div><dt>Portions a day</dt><dd>' + por + '</dd></div><div><dt>Not accounted</dt><dd>' + una + '</dd></div><div><dt>Fridge</dt><dd>' + fr + '</dd></div></dl></a>';
   });
-  out += h2('Canteens this week') + (wide ? card(table([['Canteen'], ['Verdict'], ['Days (Mon to Sun)'], ['Complete', 1], ['Portions eaten', 1], ['Not accounted', 1], ['Menu of the week'], ['Fridge']], rows, null, { go: go })) : cards) +
-    small('<i class="dg dg--done"></i> complete · <i class="dg dg--part"></i> part written · <i class="dg dg--none"></i> nothing written · <i class="dg dg--absent"></i> nobody there or not counted. Portions eaten: counted + dinner and other places of the menu of the week + kitchen staff, against the menu of the week on the same days. Not accounted: cooked − eaten − left. In colour only above the margin: food short in the fridge over 10% of what passed through the store (20% when counted "about"), portions not accounted over 5% of the portions cooked.');
+  out += h2('Canteens this week') + (wide ? card(table([['Canteen'], ['Verdict'], ['Days (Mon to Sun)'], ['Complete', 1], ['Portions a day', 1], ['Not accounted', 1], ['Menu of the week'], ['Fridge']], rows, null, { go: go })) : cards) +
+    small('<i class="dg dg--done"></i> complete · <i class="dg dg--part"></i> part written · <i class="dg dg--none"></i> nothing written · <i class="dg dg--absent"></i> nobody there or not counted. Portions a day: the average of the days counted (counted + dinner and other places of the menu of the week + kitchen staff), and against the menu of the week on the same days. Not accounted: cooked − eaten − left. In colour only above the margin: food short in the fridge over 10% of what passed through the store (20% when counted "about"), portions not accounted over 5% of the portions cooked.');
   /* what to check: the findings; then, in grey, what is not written yet */
   var ck = accChecks(db, cs, accs);
   var byC = cs.map(function (c) { return ck.filter(function (x) { return x[1].id === c.id; }); });
