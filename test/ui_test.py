@@ -773,6 +773,21 @@ with sync_playwright() as pw:
     ib = inbox(); assert all(x['done'] for x in ib) and len(ib) == 3, ib
     # an Enter data phone never sees the photos to check
     assert p.evaluate("(() => { const m = S.sess.mode; S.sess.mode = 'entry'; const r = inboxCard(); S.sess.mode = m; return r; })()") == ''
+    # beta 1.16 (Mauro, 30/11): the note written by hand in English or Bemba, Bemba with the flag of Zambia
+    signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
+    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200); p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200)
+    t = body(p); assert 'English' in t and 'Icibemba' in t and 'New delivery note' in t and p.locator('.langpick svg.flag').count() == 1, t[:500]
+    p.locator('[data-a="lang"][data-v="bem"]').click(); p.wait_for_timeout(150)
+    t = body(p); assert 'Delivery note iipya' in t and 'Ku ncende nshi?' in t and 'Inkoko · Chicken (chickens)' in t and 'Sungeni delivery note' in t and 'Received by' not in t, t[:1500]
+    shot(p, '38_note_bemba')
+    tapt(p, 'Sungeni delivery note'); assert 'Lembeni inambala ya delivery note: inambala iyakashika.' in body(p)
+    p.fill('#nno', '28342'); pick(p, '#ncen', 'LUI'); tapt(p, 'Sungeni delivery note'); assert 'Lembeni ubwingi bwa cakulya cimo.' in body(p)
+    p.fill('#q_mm', '2'); tapt(p, 'Sungeni delivery note'); p.wait_for_timeout(600)
+    db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28342'][0]
+    assert n['centre'] == 'LUI' and n['data']['q'] == {'mm': 2}, n
+    # the choice stays on the phone; English again
+    p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200); assert 'Delivery note iipya' in body(p)
+    p.locator('[data-a="lang"][data-v="en"]').click(); p.wait_for_timeout(150); t = body(p); assert 'New delivery note' in t and 'Chicken (chickens)' in t and 'Inkoko' not in t, t[:600]
     br.close()
 print('errors:', [e for e in errors if 'ERR_INTERNET_DISCONNECTED' not in e])
 print('UI test passed')
