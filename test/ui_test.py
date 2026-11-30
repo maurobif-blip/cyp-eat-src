@@ -121,7 +121,7 @@ with sync_playwright() as pw:
     p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(300)
     # beta 1.15 (Mauro, 30/11): the Deliveries access opens on one button; the page it had is "Notes"
     t = body(p); assert 'Take a picture of the note' in t and 'Write the note by hand' not in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
-    assert p.locator('main button').count() == 0 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav a').all_inner_texts() == ['Pictures', 'Notes']
+    assert p.locator('main button').count() == p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav a').all_inner_texts() == ['Pictures', 'Notes']
     bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.44 * 740 and bx['width'] >= 320, bx
     shot(p, '19_snap_start')
     p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200)
@@ -724,6 +724,12 @@ with sync_playwright() as pw:
     urllib.request.urlopen(B + '/__reader?mode=ok').read()
     signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
     t = body(p); assert 'Take a picture of the note' in t and 'today' not in t and 'still to send' not in t, t[:400]
+    # beta 1.17 (Mauro, 30/11: the Chrome menu of the office phone has no way to put the app on the home screen): its own button, also after "Not now"
+    assert p.evaluate("KV.get('installNo', false)") or True
+    p.evaluate("KV.set('installNo', true); KV.set('installed', true); render()"); assert p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1
+    p.locator('main [data-a="installOpen"], main [data-a="install"]').first.click(); p.wait_for_timeout(200)
+    t = body(p); assert 'Put CYP EAT on this' in t and 'already on this' not in t, t[:600]
+    p.locator('#modal [data-a="modalClose"]').first.click(); p.wait_for_timeout(150)
     assert inbox() == []
     # no internet: the picture is kept and the screen says so
     urllib.request.urlopen(B + '/__down').read(); ctx.set_offline(True)
