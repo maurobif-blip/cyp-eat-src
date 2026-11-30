@@ -64,4 +64,7 @@ A.outLostOk = function () {""")
     rep("""  if (navItems().some(function (x) { return x[0] === S.scr; })) return S.sess.mode === 'entry' ? 'day' : '';""",
         """  if (navItems().some(function (x) { return x[0] === S.scr; })) return S.sess.mode === 'entry' ? 'day' : '';
   if (S.sess.mode === 'delivery' && S.scr === 'snap') return '';""")
+    # beta 1.19: the photos are sent sharper (1800 px, quality 0.8) for the photo reader
+    rep("var k = Math.min(1, 1400 / Math.max(im.width, im.height)), cv = document.createElement('canvas');", "var k = Math.min(1, 1800 / Math.max(im.width, im.height)), cv = document.createElement('canvas');")
+    rep("cb(cv.toDataURL('image/jpeg', 0.72));", "cb(cv.toDataURL('image/jpeg', 0.8));")
     return s
