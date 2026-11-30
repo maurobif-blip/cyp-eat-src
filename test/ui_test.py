@@ -120,11 +120,13 @@ with sync_playwright() as pw:
     # ---- deliveries: a photo of the note, read and checked
     p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(300)
     # beta 1.15 (Mauro, 30/11): the Deliveries access opens on one button; the page it had is "Notes"
-    t = body(p); assert p.locator('label.snap-btn[aria-label="Take a picture of the note"]').count() == 1 and 'Write the note by hand' not in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
-    assert p.locator('main button').count() == p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav a').all_inner_texts() == ['Pictures', 'Notes']
-    bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.56 * 740 and bx['width'] >= 320, bx
+    t = body(p); assert p.locator('label.snap-btn[aria-label="Take a picture of the note"]').count() == 1 and 'Write the note by hand' in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
+    # beta 1.18 (Mauro, 30/11): the two choices on the screen, picture | by hand, and no tabs
+    assert p.locator('main button').count() == 2 and p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main [data-a="dvHand"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav').count() == 0
+    hb = p.locator('main [data-a="dvHand"]').bounding_box(); assert hb['height'] >= 0.17 * 740, hb
+    bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.40 * 740 and hb['y'] - (bx['y'] + bx['height']) >= 16 and bx['width'] >= 320, bx
     shot(p, '19_snap_start')
-    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200)
+    p.evaluate("go('deliver')"); p.wait_for_timeout(200)
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     # the bar holds only the wordmark, the place and the state: Sign out and Comment are under More
     assert p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2   # beta 1.7: Comment and Change access, no More
@@ -171,11 +173,14 @@ with sync_playwright() as pw:
     t = body(p); assert 'New delivery note' in t and 'Who is the note for?' in t and 'How long should it last?' not in t and 'Reading the photo' not in t, t[:500]
     p.fill('#nno', '28304'); p.fill('#q_mm', '5'); tapt(p, 'Save the note'); assert 'Choose who the note is for.' in body(p)
     pick(p, '#ncen', 'LUI'); shot(p, '25_deliver_by_hand'); tapt(p, 'Save the note'); p.wait_for_timeout(1200)
-    t = body(p); assert 'Saved: delivery note 28304' in t and 'written by hand' in t and 'Tap a note to correct it.' in t and p.locator('a.cyp-row--link[data-a="dvOpen"] .cyp-go').count() >= 1, t[:700]
-    # a note saved today is opened and corrected
+    t = body(p); assert 'Note 28304 saved.' in t and p.locator('label.snap-btn').count() == 1 and p.locator('main .bk').count() == 0, t[:700]   # beta 1.18: back on the two choices
+    shot(p, '25b_snap_after_hand')
+    # a note saved today is opened and corrected (the page of the notes is no longer a tab of this access)
+    p.evaluate("go('deliver')"); p.wait_for_timeout(150); assert 'written by hand' in body(p)
     p.locator('[data-a="dvOpen"][data-no="28304"]').click(); p.wait_for_timeout(100)
     assert 'Delivery note 28304' in body(p) and p.input_value('#q_mm') == '5'
-    tapt(p, 'Delivery notes', exact=False); assert 'Saved today' in body(p)
+    p.locator('[data-a="go"][data-to="snap"]').click(); p.wait_for_timeout(100); assert p.locator('label.snap-btn').count() == 1   # Back: the two choices
+    p.evaluate("go('deliver')"); p.wait_for_timeout(100); assert 'Saved today' in body(p)
     p.locator('[data-a="dvOpen"][data-no="28304"]').click(); p.fill('#q_mm', '6'); tapt(p, 'Save the note'); p.wait_for_timeout(1200)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     def note(no): return [e for e in db['entries'] if e['type'] == 'note' and e['data']['no'] == no and not e.get('del')][0]
@@ -756,7 +761,7 @@ with sync_playwright() as pw:
     kept = p.evaluate("new Promise(ok => { const r = indexedDB.open('cyp-eat-photos', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; })"); assert kept == 0 and p.evaluate("JSON.parse(localStorage.getItem('eat-out')).length") == 0
     shot(p, '36_snap_sent')
     # the office (here the Notes page of the Deliveries access): the photos to check, one at a time
-    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(1200)
+    p.evaluate("go('deliver')"); p.wait_for_timeout(1200)
     t = body(p); assert '3 photos to check' in t and 'Check the next photo' in t, t[:700]
     tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
     t = body(p); assert 'New delivery note' in t and 'check every number with the picture' in t and 'Picture taken on' in t and p.input_value('#nno') == '28301' and p.input_value('#q_mm') == '12' and p.locator('main img.photo.rdimg.rdbig').count() == 1, t[:700]
@@ -786,7 +791,7 @@ with sync_playwright() as pw:
     assert p.evaluate("(() => { const m = S.sess.mode; S.sess.mode = 'entry'; const r = inboxCard(); S.sess.mode = m; return r; })()") == ''
     # beta 1.16 (Mauro, 30/11): the note written by hand in English or Bemba, Bemba with the flag of Zambia
     signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
-    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200); p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200)
+    p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200); assert p.locator('[data-a="go"][data-to="snap"]').count() == 1
     t = body(p); assert 'English' in t and 'Icibemba' in t and 'New delivery note' in t and p.locator('.langpick svg.flag').count() == 1, t[:500]
     p.locator('[data-a="lang"][data-v="bem"]').click(); p.wait_for_timeout(150)
     t = body(p); assert 'Delivery note iipya' in t and 'Ku ncende nshi?' in t and 'Inkoko · Chicken (chickens)' in t and 'Sungeni delivery note' in t and 'Received by' not in t, t[:1500]
@@ -796,6 +801,7 @@ with sync_playwright() as pw:
     p.fill('#q_mm', '2'); tapt(p, 'Sungeni delivery note'); p.wait_for_timeout(600)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28342'][0]
     assert n['centre'] == 'LUI' and n['data']['q'] == {'mm': 2}, n
+    t = body(p); assert 'Note 28342 saved.' in t and p.locator('label.snap-btn').count() == 1 and p.locator('[data-a="dvHand"]').count() == 1, t[:500]   # back on the two choices
     # the choice stays on the phone; English again
     p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200); assert 'Delivery note iipya' in body(p)
     p.locator('[data-a="lang"][data-v="en"]').click(); p.wait_for_timeout(150); t = body(p); assert 'New delivery note' in t and 'Chicken (chickens)' in t and 'Inkoko' not in t, t[:600]

@@ -47,4 +47,21 @@ A.outLostOk = function () {""")
   if (k === 'android') return 'In Chrome:""")
     rep("""Not in the menu? Tap <strong>Share…</strong> and look for <strong>Add to Home screen</strong>.';""",
         """Not in the menu? Tap <strong>Share…</strong> and look for <strong>Add to Home screen</strong>. Nothing on the home screen after that? In the phone <strong>Settings</strong>, open <strong>Apps</strong>, then Chrome, and allow <strong>Home screen shortcuts</strong>.';""")
+    # ---- Mauro, 30/11 13:00: the Deliveries access opens straight on the two choices, "take a picture" | "write by hand"; no tabs at the
+    # bottom (a wrong tap there took Seferino away). The note written by hand comes back to the two choices when it is saved or left.
+    rep("(m === 'delivery' ? [['snap', 'Pictures', 'camera'], ['deliver', 'Notes', 'truck']]", "(m === 'delivery' ? []")
+    rep("""function navBar(wide) {
+  var on""", """function navBar(wide) {
+  if (!navItems().length) return '';
+  var on""")
+    rep("""    snapMarks() +""", """    btn('Write the note by hand', 'data-a="dvHand"', 'block snap-hand', 'pen') +
+    snapMarks() +""")
+    rep("return backBtn(dl ? 'deliver' : 'deliveries', L('Delivery notes'))", "return (dl ? backBtn('snap', L('Back')) : backBtn('deliveries', L('Delivery notes')))")
+    rep("""    else S.dv = { step: 'saved', nos: [no], unclear: 0 };
+    return go('deliver');""", """    else { S.dv = { step: 'start' }; go('snap'); S.good = 'Note ' + no + ' saved.'; okSignal(); return render(); }
+    return go('deliver');""")
+    # the two choices are the top of the Deliveries access: no automatic Back there
+    rep("""  if (navItems().some(function (x) { return x[0] === S.scr; })) return S.sess.mode === 'entry' ? 'day' : '';""",
+        """  if (navItems().some(function (x) { return x[0] === S.scr; })) return S.sess.mode === 'entry' ? 'day' : '';
+  if (S.sess.mode === 'delivery' && S.scr === 'snap') return '';""")
     return s

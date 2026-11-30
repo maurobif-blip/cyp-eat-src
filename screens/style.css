@@ -101,7 +101,10 @@ p .dg { width: 12px; height: 12px; vertical-align: -1px; font-size: 0; }
 .snap-btn { min-height: 46vh; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--space-4); font-size: 1.5rem; line-height: 1.2; white-space: normal; text-align: center; border-radius: var(--space-4); }
 .snap-btn svg { width: 140px; height: 140px; }
 /* beta 1.18: for hands that move with difficulty, the button takes most of the screen and ignores taps while it works */
-.snap-btn { min-height: 58vh; font-size: 2rem; }
+.snap-btn { min-height: 42vh; font-size: 2rem; }
+/* the second choice: big too, well apart from the first */
+.cyp-btn--snap-hand { min-height: 18vh; margin-top: var(--space-4); font-size: 1.5rem; flex-direction: column; gap: var(--space-2); white-space: normal; }
+.cyp-btn--snap-hand svg { width: 64px; height: 64px; }
 .snap-btn.is-busy { pointer-events: none; opacity: .75; }
 .snap-btn.is-busy svg { animation: snapspin 1.2s linear infinite; }
 @keyframes snapspin { to { transform: rotate(360deg); } }
