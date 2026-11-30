@@ -12,4 +12,39 @@ def b28(s):
     rep("    var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';",
         "    var keepGrp = S.f && S.f.grp && (centreGroups().indexOf(S.f.grp) >= 0 || S.f.grp === STAFFG) ? S.f.grp : '';")
     rep("pk: S.f && S.f.pk ? S.f.pk : '' };", "pk: S.f && S.f.pk ? S.f.pk : '', staff: staffNow(c, d) };")
+    # ---- the one-button screen for Seferino (Mauro, 30/11: his hands and movements are difficult, and he reads little). Everything can be
+    # understood without reading: one huge target, a sound and a long vibration when the picture is kept, the picture itself on the screen
+    # with a big green tick, and one symbol for each picture of today (green tick = sent, clock = waiting for internet).
+    rep("""SCREENS.snap = function () {
+  var just = S.snapOk && Date.now() - S.snapOk < 5000;
+  return '<div class="snap">' +
+    '<label class="cyp-btn cyp-btn--primary snap-btn" for="cam">' + ic('camera') + '<span>Take a picture of the note</span></label>' +
+    (S.snapBusy ? '<p class="snap-st" role="status">Keeping the picture…</p>' : (just ? '<p class="snap-st snap-ok" role="status">' + ic('okc') + 'Picture kept</p>' : '')) +""",
+    """SCREENS.snap = function () {
+  return '<div class="snap">' +
+    '<label class="cyp-btn cyp-btn--primary snap-btn' + (S.snapBusy ? ' is-busy' : '') + '" for="cam" aria-label="Take a picture of the note">' + ic(S.snapBusy ? 'sync' : 'camera') + '<span>' + (S.snapBusy ? 'Wait…' : 'Picture') + '</span></label>' +
+    (S.snapBusy ? '<p class="snap-st" role="status">Keeping the picture…</p>' : (S.snapThumb ? '<div class="snap-last" role="status" aria-label="Picture kept"><img src="' + S.snapThumb + '" alt="">' + ic('okc') + '</div>' : '')) +
+    snapMarks() +""")
+    rep("""    outAdd(url.split(',')[1], function () { S.snapOk = Date.now(); vibrate(); render(); setTimeout(function () { if (S.scr === 'snap') bgRender(); }, 5200); });""",
+        """    outAdd(url.split(',')[1], function () { S.snapOk = Date.now(); S.snapThumb = url; okSignal(); render(); });""")
+    rep("""A.outLostOk = function () {""", """/* one symbol for each picture of today: a green tick when sent, a clock while it waits for internet (no reading needed) */
+function snapMarks() {
+  var t = todayStr(), today = OUT.day.d === t ? OUT.day.n : 0, wait = Math.min(OUT.list.length, today), sent = today - wait, h = '';
+  if (!today) return '';
+  for (var i = 0; i < Math.min(today, 24); i++) h += '<span class="snap-mark ' + (i < sent ? 'is-sent' : 'is-wait') + '">' + ic(i < sent ? 'okc' : 'clock') + '</span>';
+  return '<div class="snap-marks" aria-label="' + today + ' pictures today, ' + sent + ' sent">' + h + '</div>';
+}
+/* a short high sound and a long vibration: the picture is kept */
+function okSignal() {
+  try { if (navigator.vibrate) navigator.vibrate([90, 70, 90]); } catch (e) {}
+  try { var a = S.audio; if (!a) return; if (a.state === 'suspended') a.resume(); var o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.2, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.35); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.36); } catch (e) {}
+}
+/* the phone lets a page make a sound only after a touch: the sound is made ready at the first touch */
+document.addEventListener('pointerdown', function () { try { if (!S.audio) { var C = window.AudioContext || window.webkitAudioContext; if (C) S.audio = new C(); } else if (S.audio.state === 'suspended') S.audio.resume(); } catch (e) {} }, { passive: true });
+A.outLostOk = function () {""")
+    # Firefox on Android can put the app on the phone (the old text said it cannot); some phones also block the shortcuts of an app
+    rep("""  if (k === 'android') return 'In Chrome:""", """  if (k === 'android' && /Firefox/.test(navigator.userAgent || '')) return 'In Firefox: tap the three dots, then <strong>Add app to Home screen</strong> (or <strong>Install</strong>). Nothing on the home screen after that? In the phone <strong>Settings</strong>, open <strong>Apps</strong>, then Firefox, and allow <strong>Home screen shortcuts</strong>.';
+  if (k === 'android') return 'In Chrome:""")
+    rep("""Not in the menu? Tap <strong>Share…</strong> and look for <strong>Add to Home screen</strong>.';""",
+        """Not in the menu? Tap <strong>Share…</strong> and look for <strong>Add to Home screen</strong>. Nothing on the home screen after that? In the phone <strong>Settings</strong>, open <strong>Apps</strong>, then Chrome, and allow <strong>Home screen shortcuts</strong>.';""")
     return s

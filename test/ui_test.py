@@ -120,9 +120,9 @@ with sync_playwright() as pw:
     # ---- deliveries: a photo of the note, read and checked
     p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(300)
     # beta 1.15 (Mauro, 30/11): the Deliveries access opens on one button; the page it had is "Notes"
-    t = body(p); assert 'Take a picture of the note' in t and 'Write the note by hand' not in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
+    t = body(p); assert p.locator('label.snap-btn[aria-label="Take a picture of the note"]').count() == 1 and 'Write the note by hand' not in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     assert p.locator('main button').count() == p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav a').all_inner_texts() == ['Pictures', 'Notes']
-    bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.44 * 740 and bx['width'] >= 320, bx
+    bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.56 * 740 and bx['width'] >= 320, bx
     shot(p, '19_snap_start')
     p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200)
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
@@ -728,7 +728,7 @@ with sync_playwright() as pw:
     def inbox(): return json.loads(urllib.request.urlopen(B + '/__inbox').read())
     urllib.request.urlopen(B + '/__reader?mode=ok').read()
     signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
-    t = body(p); assert 'Take a picture of the note' in t and 'today' not in t and 'still to send' not in t, t[:400]
+    t = body(p); assert p.locator('label.snap-btn').count() == 1 and 'today' not in t and 'still to send' not in t and p.locator('.snap-mark').count() == 0, t[:400]
     # beta 1.17 (Mauro, 30/11: the Chrome menu of the office phone has no way to put the app on the home screen): its own button, also after "Not now"
     assert p.evaluate("KV.get('installNo', false)") or True
     p.evaluate("KV.set('installNo', true); KV.set('installed', true); render()"); assert p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1
@@ -739,19 +739,19 @@ with sync_playwright() as pw:
     # no internet: the picture is kept and the screen says so
     urllib.request.urlopen(B + '/__down').read(); ctx.set_offline(True)
     p.set_input_files('#cam', JPG); p.wait_for_timeout(900)
-    t = body(p); assert 'Picture kept' in t and '1 picture today' in t and '1 still to send. It goes by itself when there is internet.' in t and 'Try again' not in t, t[:500]
+    t = body(p); assert p.locator('.snap-last[aria-label="Picture kept"] img').count() == 1 and p.locator('.snap-mark.is-wait').count() == 1 and '1 picture today' in t and '1 still to send. It goes by itself when there is internet.' in t and 'Try again' not in t, t[:500]
     p.set_input_files('#cam', JPG); p.wait_for_timeout(900); p.set_input_files('#cam', JPG); p.wait_for_timeout(900)
-    t = body(p); assert '3 pictures today' in t and '3 still to send. They go by themselves when there is internet.' in t, t[:500]
+    t = body(p); assert p.locator('.snap-mark.is-wait').count() == 3 and '3 pictures today' in t and '3 still to send. They go by themselves when there is internet.' in t, t[:500]
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"); shot(p, '35_snap_waiting')
     # the app closed and opened again, the database still not reached: the pictures are still on the phone
     ctx.set_offline(False); p.reload(); p.wait_for_timeout(1500)
-    t = body(p); assert 'Take a picture of the note' in t and '3 pictures today' in t and '3 still to send' in t, t[:500]
+    t = body(p); assert p.locator('label.snap-btn').count() == 1 and '3 pictures today' in t and '3 still to send' in t and p.locator('.snap-last').count() == 0, t[:500]
     kept = p.evaluate("new Promise(ok => { const r = indexedDB.open('cyp-eat-photos', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; })"); assert kept == 3, kept
     assert inbox() == []
     # the internet is back: they go by themselves, one at a time, and leave the phone
     errors[:] = [e for e in errors if 'ERR_EMPTY_RESPONSE' not in e]   # the database was not reachable: the browser says so, the app goes on
     urllib.request.urlopen(B + '/__up').read(); p.evaluate("window.dispatchEvent(new Event('online'))"); p.wait_for_timeout(3000)
-    t = body(p); assert 'All sent' in t and 'still to send' not in t and '3 pictures today' in t, t[:500]
+    t = body(p); assert 'All sent' in t and 'still to send' not in t and '3 pictures today' in t and p.locator('.snap-mark.is-sent').count() == 3, t[:500]
     ib = inbox(); assert len(ib) == 3 and all(not x['done'] and x['bytes'] > 1000 and x['readN'] == 0 for x in ib), ib
     kept = p.evaluate("new Promise(ok => { const r = indexedDB.open('cyp-eat-photos', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; })"); assert kept == 0 and p.evaluate("JSON.parse(localStorage.getItem('eat-out')).length") == 0
     shot(p, '36_snap_sent')
