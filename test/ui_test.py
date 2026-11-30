@@ -389,8 +389,8 @@ with sync_playwright() as pw:
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
     assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}}, af
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pr') == '70'; p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(100)
-    # beta 1.6: the kitchen staff who ate, written in People; they go into the plates of the food a plate
-    p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); t = body(p); assert 'Kitchen staff who ate today' in t and 'Not written yet.' in t, t[:1500]
+    # beta 1.18: the kitchen staff is one more choice of who eats, counted with the taps (no card apart)
+    p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); t = body(p); assert 'Kitchen staff today: not counted yet' in t and 'Kitchen staff who ate today' not in t and p.locator('#stn').count() == 0, t[:1500]
     # beta 1.11 (Letizia): two proteins on the menu (fish, chicken): the protein of the portions counted now
     t = body(p); assert 'Protein of the portions you count now' in t and p.locator('[data-a="prot"]').count() == 2, t[:1500]
     p.locator('[data-a="prot"][data-id="chk"]').click(); p.wait_for_timeout(120); assert 'Chicken: +1' in p.inner_text('.tap')
@@ -401,7 +401,12 @@ with sync_playwright() as pw:
     tapt(p, 'Undo the last one'); tapt(p, 'Undo the last one'); p.wait_for_timeout(3000)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); pl = [e for e in db['entries'] if e['type'] == 'people' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and e['meal'] == 'Lunch' and not e.get('del')][0]['data']
     assert pl['n'] == 124 and 'pf' not in pl, pl
-    p.fill('#stn', '6'); p.locator('[data-a="saveStaff"]').click(); p.wait_for_timeout(600); assert 'Saved: 6 people.' in body(p)
+    p.locator('[data-a="grp"][data-g="#staff"]').click(); p.wait_for_timeout(120); assert 'Kitchen staff: +1' in p.inner_text('.tap') and p.locator('[data-a="prot"]').count() == 0 and p.inner_text('#cnt') == '0'
+    p.locator('.tap').click(); tapt(p, '+5'); p.locator('.tap').click(); tapt(p, 'Undo the last one'); assert p.inner_text('#cnt') == '6' and 'Kitchen staff today: 6' in p.inner_text('#pst')
+    p.wait_for_timeout(2500); assert 'Kitchen staff today: 6 · saved' in p.inner_text('#pst')
+    db = json.loads(urllib.request.urlopen(B + '/__dump').read()); pl = [e for e in db['entries'] if e['type'] == 'people' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and e['meal'] == 'Lunch' and not e.get('del')][0]['data']
+    assert pl['n'] == 124, pl   # the staff taps do not touch the plates
+    p.locator('[data-a="grp"][data-g=""]').click(); p.wait_for_timeout(120); assert p.inner_text('#cnt') == '124' and p.locator('[data-a="prot"]').count() == 2
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); stf = [e for e in db['entries'] if e['type'] == 'staff' and not e.get('del')]; assert len(stf) == 1 and stf[0]['data'] == {'n': 6} and stf[0]['date'] == '2026-11-19', stf
     shot(p, '05c_staff'); p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(150); t = body(p); assert '143 g a portion' in t, t[:900]   # 30 kg for 210 portions
     # ---- weekly: deliveries, the stock at the end of the week, the balance
@@ -592,7 +597,7 @@ with sync_playwright() as pw:
     for i in range(p.locator('[data-a="nc"]').count()): p.locator('[data-a="nc"]').nth(i).click()
     shot(p, '13b_save_and_count'); tapt(p, 'Save and count the portions'); p.wait_for_timeout(400)
     assert 'Tap: +1' in body(p) and 'Lunch · Luigi' in body(p), body(p)[:400]
-    assert p.locator('[data-a="grp"]').count() == 2 and 'Holy Family' in body(p), body(p)[:600]
+    assert p.locator('[data-a="grp"]').count() == 3 and 'Holy Family' in body(p), body(p)[:600]
     p.locator('.tap').click(); p.locator('.tap').click(); p.locator('.tap').click()
     p.locator('[data-a="grp"][data-g="Holy Family"]').click(); tapt(p, '+10'); tapt(p, '+5'); tapt(p, 'Undo the last one')
     assert p.inner_text('#cnt') == '10'
