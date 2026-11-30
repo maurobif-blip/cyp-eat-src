@@ -680,3 +680,27 @@ console.log('core tests 1.13: all passed');
   assert.deepEqual([u.remained, u.remF, u.leftF, u.left.bea == null], [0, { mm: 0, bea: 6, oth: 2 }, { mm: 0, bea: 6, oth: 2 }, true]);
 }
 console.log('core tests 1.14: all passed');
+// beta 1.15 (Mauro, 30/11): the pictures a phone sends to be checked in the office. The rules only check the rights and what is sent;
+// the photos are kept by the store (a folder on Drive), nothing is written in the database
+{
+  let m2 = null, calls = [];
+  const st = { key: () => 'K', now: () => '2026-11-30T08:00:00.000Z', load: () => m2 && JSON.parse(JSON.stringify(m2)), save: (d) => { m2 = JSON.parse(JSON.stringify(d)); } };
+  assert.ok(C.eatHandle({ key: 'K', action: 'setup', entry: { salt: 'a', cred: 'E' }, admin: { salt: 'b', cred: 'A' } }, st).ok);
+  assert.ok(C.eatHandle({ key: 'K', action: 'sync', mode: 'admin', cred: 'A', since: 0, ops: [{ id: 'q1', kind: 'pin_set', which: 'delivery', salt: 'c', cred: 'D' }] }, st).results[0].ok);
+  const put = (x) => C.eatHandle(Object.assign({ key: 'K', action: 'photo_put', mode: 'delivery', cred: 'D', id: 'abc123xyz', image: 'QUJD', at: '2026-11-30T07:00:00.000Z' }, x), st);
+  assert.equal(put({}).error, 'no_inbox');
+  st.inbox = { put: (id, img, at) => { calls.push(['put', id, img, at]); return { ok: true, photo: 'F' + id }; }, list: () => [{ photo: 'F1', at: 'x' }], read: (p) => ({ ok: true, photo: p, image: 'QUJD', reads: [] }), done: (p, d) => { calls.push(['done', p, d]); return { ok: true }; } };
+  const before = JSON.stringify([m2.rev, m2.entries, m2.names, m2.comments]);
+  assert.deepEqual(put({}), { ok: true, photo: 'Fabc123xyz' }); assert.deepEqual(calls[0], ['put', 'abc123xyz', 'QUJD', '2026-11-30T07:00:00.000Z']);
+  assert.equal(put({ mode: 'entry', cred: 'E' }).error, 'rights'); assert.equal(put({ cred: 'bad' }).error, 'pin');
+  assert.equal(put({ id: '../x' }).error, 'id'); assert.equal(put({ image: 'not base64 !' }).error, 'image'); assert.equal(put({ image: '' }).error, 'image');
+  // a time in the future or not a time: the time of the server
+  put({ at: '2027-01-01T00:00:00.000Z' }); assert.equal(calls[calls.length - 1][3], '2026-11-30T08:00:00.000Z'); put({ at: 'yesterday' }); assert.equal(calls[calls.length - 1][3], '2026-11-30T08:00:00.000Z');
+  assert.deepEqual(C.eatHandle({ key: 'K', action: 'inbox_list', mode: 'admin', cred: 'A' }, st), { ok: true, items: [{ photo: 'F1', at: 'x' }] });
+  assert.equal(C.eatHandle({ key: 'K', action: 'inbox_list', mode: 'entry', cred: 'E' }, st).error, 'rights');
+  assert.equal(C.eatHandle({ key: 'K', action: 'inbox_read', mode: 'admin', cred: 'A', photo: 'F1' }, st).photo, 'F1');
+  assert.ok(C.eatHandle({ key: 'K', action: 'inbox_done', mode: 'delivery', cred: 'D', photo: 'F1', discard: 1 }, st).ok); assert.deepEqual(calls[calls.length - 1], ['done', 'F1', true]);
+  st.inbox.read = () => { throw new Error('drive'); }; assert.equal(C.eatHandle({ key: 'K', action: 'inbox_read', mode: 'admin', cred: 'A', photo: 'F1' }, st).error, 'inbox');
+  assert.equal(JSON.stringify([m2.rev, m2.entries, m2.names, m2.comments]), before);   // the data are not touched (a wrong PIN is counted, as always)
+}
+console.log('core tests 1.15: all passed');

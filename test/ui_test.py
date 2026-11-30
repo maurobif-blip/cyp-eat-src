@@ -119,9 +119,15 @@ with sync_playwright() as pw:
     signout(p)
     # ---- deliveries: a photo of the note, read and checked
     p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(300)
+    # beta 1.15 (Mauro, 30/11): the Deliveries access opens on one button; the page it had is "Notes"
+    t = body(p); assert 'Take a picture of the note' in t and 'Write the note by hand' not in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
+    assert p.locator('main button').count() == 0 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav a').all_inner_texts() == ['Pictures', 'Notes']
+    bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.44 * 740 and bx['width'] >= 320, bx
+    shot(p, '19_snap_start')
+    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(200)
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     # the bar holds only the wordmark, the place and the state: Sign out and Comment are under More
-    assert p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2 and p.locator('nav a').all_inner_texts() == ['Deliveries']   # beta 1.7: Comment and Change access, no More
+    assert p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2   # beta 1.7: Comment and Change access, no More
     shot(p, '20_deliver_start')
     # the page is redrawn while the camera is open (a sync): the first photo must not be lost
     # beta 1.8 (butchery, 26/11: reading slow or failing): the form opens at once with the photo; the reading only fills what is empty
@@ -712,6 +718,61 @@ with sync_playwright() as pw:
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); af = [e for e in db['entries'] if not e.get('del') and e['type'] == 'dafter' and e['centre'] == 'NKW' and e['date'] == '2026-11-19'][0]['data']
     assert af['pr'] == 0 and af['prf'] == {'mm': 0, 'bea': 6, 'oth': 2}, af
     assert p.evaluate("remFText(view(), { remF: eatGet(view(), 'dafter', 'NKW', '2026-11-19', '').data.prf })") == 'nshima 0, beans 6, vegetables 2'   # the words of Daily and of the Excel
+    # beta 1.15 (Mauro, 30/11: an old phone, poor internet, a person who must find it very simple): the pictures are kept on the phone and go
+    # by themselves; the phone does not wait for the reading and does not check the note; the office checks each photo
+    def inbox(): return json.loads(urllib.request.urlopen(B + '/__inbox').read())
+    urllib.request.urlopen(B + '/__reader?mode=ok').read()
+    signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
+    t = body(p); assert 'Take a picture of the note' in t and 'today' not in t and 'still to send' not in t, t[:400]
+    assert inbox() == []
+    # no internet: the picture is kept and the screen says so
+    urllib.request.urlopen(B + '/__down').read(); ctx.set_offline(True)
+    p.set_input_files('#cam', JPG); p.wait_for_timeout(900)
+    t = body(p); assert 'Picture kept' in t and '1 picture today' in t and '1 still to send. It goes by itself when there is internet.' in t and 'Try again' not in t, t[:500]
+    p.set_input_files('#cam', JPG); p.wait_for_timeout(900); p.set_input_files('#cam', JPG); p.wait_for_timeout(900)
+    t = body(p); assert '3 pictures today' in t and '3 still to send. They go by themselves when there is internet.' in t, t[:500]
+    assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth"); shot(p, '35_snap_waiting')
+    # the app closed and opened again, the database still not reached: the pictures are still on the phone
+    ctx.set_offline(False); p.reload(); p.wait_for_timeout(1500)
+    t = body(p); assert 'Take a picture of the note' in t and '3 pictures today' in t and '3 still to send' in t, t[:500]
+    kept = p.evaluate("new Promise(ok => { const r = indexedDB.open('cyp-eat-photos', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; })"); assert kept == 3, kept
+    assert inbox() == []
+    # the internet is back: they go by themselves, one at a time, and leave the phone
+    errors[:] = [e for e in errors if 'ERR_EMPTY_RESPONSE' not in e]   # the database was not reachable: the browser says so, the app goes on
+    urllib.request.urlopen(B + '/__up').read(); p.evaluate("window.dispatchEvent(new Event('online'))"); p.wait_for_timeout(3000)
+    t = body(p); assert 'All sent' in t and 'still to send' not in t and '3 pictures today' in t, t[:500]
+    ib = inbox(); assert len(ib) == 3 and all(not x['done'] and x['bytes'] > 1000 and x['readN'] == 0 for x in ib), ib
+    kept = p.evaluate("new Promise(ok => { const r = indexedDB.open('cyp-eat-photos', 1); r.onsuccess = () => { const q = r.result.transaction('p').objectStore('p').count(); q.onsuccess = () => ok(q.result); }; })"); assert kept == 0 and p.evaluate("JSON.parse(localStorage.getItem('eat-out')).length") == 0
+    shot(p, '36_snap_sent')
+    # the office (here the Notes page of the Deliveries access): the photos to check, one at a time
+    p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(1200)
+    t = body(p); assert '3 photos to check' in t and 'Check the next photo' in t, t[:700]
+    tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
+    t = body(p); assert 'New delivery note' in t and 'check every number with the picture' in t and 'Picture taken on' in t and p.input_value('#nno') == '28301' and p.input_value('#q_mm') == '12' and p.locator('main img.photo.rdimg.rdbig').count() == 1, t[:700]
+    shot(p, '37_check_photo')
+    p.fill('#nno', '28340'); tapt(p, 'Save the note'); p.wait_for_timeout(1500)
+    t = body(p); assert 'Saved: delivery note 28340' in t and '2 photos to check' in t, t[:700]
+    db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28340'][0]
+    assert n['data']['q'] == {'mm': 12} and n['data']['photo'].startswith('inboxphoto_') and n['byName'] == 'Deliveries', n
+    ib = inbox(); assert sorted(x['done'] for x in ib) == [False, False, True] and [x['readN'] for x in ib if x['done']] == [1], ib
+    # a photo that is not a delivery note leaves the list, asked twice
+    p.locator('[data-a="dvHand"]').count(); tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
+    tapt(p, 'Not a delivery note: take this photo off the list'); assert 'Press again to take this photo off the list' in body(p)
+    tapt(p, 'Press again to take this photo off the list'); p.wait_for_timeout(1200)
+    t = body(p); assert 'Photo taken off the list' in t and '1 photo to check' in t, t[:700]
+    ib = inbox(); assert sorted((x['done'], x['discarded']) for x in ib) == [(False, False), (True, False), (True, True)], ib
+    # the overview says it and opens it; there the note asks how long it should last
+    signout(p); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(1500)
+    t = body(p); assert '1 photo of delivery notes to check.' in t, t[:900]
+    p.locator('[data-inboxline] button').click(); p.wait_for_timeout(600)
+    t = body(p); assert '1 photo to check' in t and 'Add a delivery note' in t, t[:700]
+    tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
+    assert p.input_value('#nno') == '28301' and 'How long should it last?' in body(p)
+    p.fill('#nno', '28341'); tapt(p, 'Save the note'); tapt(p, 'Save the note'); p.wait_for_timeout(1500)
+    t = body(p); assert 'Note 28341 saved.' in t and 'to check' not in t, t[:700]
+    ib = inbox(); assert all(x['done'] for x in ib) and len(ib) == 3, ib
+    # an Enter data phone never sees the photos to check
+    assert p.evaluate("(() => { const m = S.sess.mode; S.sess.mode = 'entry'; const r = inboxCard(); S.sess.mode = m; return r; })()") == ''
     br.close()
 print('errors:', [e for e in errors if 'ERR_INTERNET_DISCONNECTED' not in e])
 print('UI test passed')

@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const C = require('../site/core.js');
 const SITE = path.join(__dirname, '../site'), PORT = Number(process.argv[2] || 8765);
 let readerDelay = 0;
-let mem = null, down = false, nowOverride = null, readerKey = '', readerMode = 'ok';
+let mem = null, down = false, nowOverride = null, readerKey = '', readerMode = 'ok', inbox = {};
 const store = { key: () => 'testkey', now: () => nowOverride || new Date().toISOString(), load: () => mem && JSON.parse(JSON.stringify(mem)), save: (d) => { mem = JSON.parse(JSON.stringify(d)); },
   /* a fake photo reader: answers as if the photo were note 28301, 12 bags of mealie meal for Holy Family */
   backupInfo: () => ({ on: true, last: '2026-11-19T00:01:00Z' }),
@@ -24,6 +24,17 @@ const store = { key: () => 'testkey', now: () => nowOverride || new Date().toISO
     const hf = db.centres.find(c => c.name === 'Holy Family');
     return { ok: true, photo: 'photo_28301_abcdef', read: { clear: true, no: '28301', date: '', centre: hf ? hf.id : '', placeText: 'Holy Family', q: { mm: 12 }, recv: 'Joseph', remark: '' } };
   } };
+/* beta 1.15: the photos to check, kept here in memory as the Google side keeps them in a folder */
+store.inbox = {
+  put: (id, img, at) => { const k = 'inboxphoto_' + id; if (inbox[k]) return { ok: true, photo: k, again: true }; inbox[k] = { img, at, done: false, puts: 0 }; inbox[k].puts++; return { ok: true, photo: k }; },
+  list: () => Object.keys(inbox).filter(k => !inbox[k].done).map(k => ({ photo: k, at: inbox[k].at })).sort((x, y) => x.at < y.at ? -1 : 1),
+  read: (k, db) => {
+    const x = inbox[k]; if (!x || x.done) return { ok: false, error: 'nofile' }; let why = '';
+    if (!x.reads) { const r = readerKey ? store.read(x.img, db) : { ok: false, error: 'no_reader' }; if (r.ok) { x.reads = r.reads || [r.read]; x.readN = (x.readN || 0) + 1; } else why = r.error; }
+    return { ok: true, photo: k, image: x.img, at: x.at, reads: x.reads || [], why };
+  },
+  done: (k, discard) => { if (!inbox[k] || inbox[k].done) return { ok: true, gone: true }; inbox[k].done = true; inbox[k].discarded = !!discard; return { ok: true }; }
+};
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.css': 'text/css', '.svg': 'image/svg+xml' };
 http.createServer((req, res) => {
   if (req.url.startsWith('/db')) {
@@ -34,7 +45,8 @@ http.createServer((req, res) => {
       setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(out)); }, wait);
     }); return;
   }
-  if (req.url === '/__reset') { mem = null; readerKey = ''; readerMode = 'ok'; res.end('ok'); return; }
+  if (req.url === '/__reset') { mem = null; readerKey = ''; readerMode = 'ok'; inbox = {}; res.end('ok'); return; }
+  if (req.url === '/__inbox') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(Object.keys(inbox).map(k => ({ photo: k, at: inbox[k].at, done: inbox[k].done, discarded: !!inbox[k].discarded, bytes: inbox[k].img.length, readN: inbox[k].readN || 0 })))); return; }
   if (req.url.startsWith('/__reader')) { const u = new URL(req.url, 'http://x'); readerMode = u.searchParams.get('mode') || 'ok'; readerDelay = Number(u.searchParams.get('delay')) || 0; res.end('ok'); return; }
   if (req.url.indexOf('/__now?') === 0) { nowOverride = decodeURIComponent(req.url.slice(7)) || null; res.end('ok'); return; }
   if (req.url === '/__down') { down = true; res.end('ok'); return; }

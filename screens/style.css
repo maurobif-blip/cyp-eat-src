@@ -95,4 +95,19 @@ p .dg { width: 12px; height: 12px; vertical-align: -1px; font-size: 0; }
 .ovck--3 { color: var(--ink-muted); }
 .cyp-tiles.ovtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--space-3); }
 .cyp-tiles.ovtiles .cyp-stat { margin: 0; }
+/* beta 1.15: the screen with one button, for the person who only takes the pictures of the delivery notes. The button fills the screen above
+   the fold: it cannot be missed (WCAG 2.2, 2.5.8 asks 24 px, 2.5.5 asks 44 px; this is the whole width and half the height) */
+.snap { display: grid; gap: var(--space-4); }
+.snap-btn { min-height: 46vh; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--space-4); font-size: 1.5rem; line-height: 1.2; white-space: normal; text-align: center; border-radius: var(--space-4); }
+.snap-btn svg { width: 96px; height: 96px; }
+.snap-st { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); font-size: 1.375rem; font-weight: 700; }
+.snap-ok { color: var(--ok); }
+.snap-ok svg { width: 40px; height: 40px; }
+.snap-info { display: grid; gap: var(--space-2); }
+.snap-line { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); font-size: 1.125rem; text-align: center; }
+.snap-line svg { flex: 0 0 auto; width: 28px; height: 28px; }
+.snap-sent { color: var(--ok); font-weight: 700; }
+/* the photo to check in the office: large enough to read the numbers */
+img.photo.rdimg.rdbig { max-height: 70vh; }
 </style>
+

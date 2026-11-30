@@ -52,7 +52,7 @@ with sync_playwright() as pw:
         nav(p, 'today'); p.locator('.step[data-to="after"]').click(); look(p, '12_leftovers', tag); nav(p, 'today')
         p.locator('[data-a="comment"]').click(); look(p, '13_comment', tag); p.locator('[data-a="modalClose"]').click()
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
-        p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); look(p, '14_deliver', tag); p.locator('[data-a="dvHand"]').click(); look(p, '15_note', tag)
+        p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); look(p, '13b_snap', tag); p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(150); look(p, '14_deliver', tag); p.locator('[data-a="dvHand"]').click(); look(p, '15_note', tag)
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
         p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876', start=False); look(p, '16_overview', tag)
         # beta 1.11: one page; a canteen opens its days under the rest
