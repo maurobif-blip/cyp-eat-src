@@ -35,7 +35,7 @@ var IC = {
 function ic(n) { return '<svg class="cyp-icon" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
 
 /* ===================== the shared database ===================== */
-/* the link for the people who count: ?db=<code>, code = base64(web app URL | key) */
+/* the link to the app, the same for every access (the PIN decides which opens): ?db=<code>, code = base64(web app URL | key) */
 function parseLink(text) {
   var m = /[?&]db=([A-Za-z0-9_\-]+)/.exec(String(text || ''));
   if (!m) return null;

@@ -230,7 +230,7 @@ var SETSECS = [
   ['centres', 'Centres and meals', 'Lunch and dinner of each centre, fixed portions, leftovers, groups'],
   ['food', 'Food and units', 'Kg in a bag, eggs in a tray'],
   ['places', 'Places that receive deliveries', 'Where the delivery notes go'],
-  ['pins', 'PINs and link', 'The three PINs, the link for the people who count'],
+  ['pins', 'PINs and link', 'The three PINs, the link to the app'],
   ['reader', 'Photo reader', 'Gemini key for the photos of the delivery notes'],
   ['backup', 'Backup', 'A copy of the database every night at 2:00'],
   ['remove', 'Remove the counts of a day', 'A day counted to try the app, or counted on the wrong day'],
@@ -282,7 +282,7 @@ SCREENS.settings = function () {
     places: function () { return placesCard(db); },
     pins: function () {
       return card(h3('PINs') + btn('Change the data entry PIN', 'data-a="pinChange" data-w="entry"') + btn('Change the overview PIN', 'data-a="pinChange" data-w="admin"') + btn(db.settings && db.settings.delivery ? 'Change the deliveries PIN' : 'Set the deliveries PIN', 'data-a="pinChange" data-w="delivery"') + small('Deliveries: the person who brings the food takes a photo of each delivery note.')) +
-        card(h3('Link for the people who count') + btn('Copy the link', 'data-a="copyLink"') + small('Send the link and, in another message, the data entry PIN.'));
+        card(h3('Link to the app') + btn('Copy the link', 'data-a="copyLink"') + small('One link for everyone: the PIN typed decides what opens (data entry, deliveries or overview). Send the link and, in another message, the PIN of that person.'));
     },
     reader: function () { return readerCard(); },
     backup: function () {
