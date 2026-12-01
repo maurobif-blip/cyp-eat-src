@@ -67,7 +67,10 @@ with sync_playwright() as pw:
     tapt(p, 'Back')
     # ---- overview: names, deliveries PIN, a place, the photo reader
     p.locator('[data-a="mode"][data-m="admin"]').click(); p.wait_for_timeout(100)
-    pin(p, '1111'); assert 'Wrong PIN. Try again.' in body(p) and p.locator('.dots .f').count() == 0 and p.locator('.keys button[data-k="ok"]').is_disabled(); shot(p, '02b_wrong_pin')
+    # beta 1.28 (Mauro, 1/12): a wrong PIN gives the long vibration (and the low sound) of "not done", for every access
+    p.evaluate("window.__vibs = []; navigator.vibrate = (x) => { window.__vibs.push(JSON.stringify(x)); return true; }")
+    pin(p, '1111'); assert '400' in p.evaluate("window.__vibs"), p.evaluate("window.__vibs")
+    assert 'Wrong PIN. Try again.' in body(p) and p.locator('.dots .f').count() == 0 and p.locator('.keys button[data-k="ok"]').is_disabled(); shot(p, '02b_wrong_pin')
     pin(p, '9876', start=False); t = body(p); assert 'Overview' in t and 'Week of 16/11/2026' in t and 'Canteens this week' in t and p.locator('.cyp-ground').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:300]
     shot(p, '02c_overview_empty')
     p.locator('nav [data-to="settings"]').click(); p.wait_for_timeout(150)
@@ -190,8 +193,11 @@ with sync_playwright() as pw:
     # the note written by hand, when there is no picture
     tapt(p, 'Write the note by hand'); p.wait_for_timeout(100)
     t = body(p); assert 'New delivery note' in t and 'Who is the note for?' in t and 'How long should it last?' not in t and 'Reading the photo' not in t, t[:500]
-    p.fill('#nno', '28304'); p.fill('#q_mm', '5'); tapt(p, 'Save the note'); assert 'Choose who the note is for.' in body(p)
-    pick(p, '#ncen', 'LUI'); shot(p, '25_deliver_by_hand'); tapt(p, 'Save the note'); p.wait_for_timeout(1200)
+    # beta 1.28: on the Deliveries access a note that cannot be saved gives "not done", a saved note gives "done" (two short vibrations)
+    p.evaluate("window.__vibs = []; navigator.vibrate = (x) => { window.__vibs.push(JSON.stringify(x)); return true; }")
+    p.fill('#nno', '28304'); p.fill('#q_mm', '5'); tapt(p, 'Save the note'); assert 'Choose who the note is for.' in body(p) and '400' in p.evaluate("window.__vibs"), p.evaluate("window.__vibs")
+    pick(p, '#ncen', 'LUI'); shot(p, '25_deliver_by_hand'); p.evaluate("window.__vibs = []"); tapt(p, 'Save the note'); p.wait_for_timeout(1200)
+    assert '[90,70,90]' in p.evaluate("window.__vibs") and '400' not in p.evaluate("window.__vibs"), p.evaluate("window.__vibs")
     t = body(p); assert 'Note 28304 saved.' in t and p.locator('label.snap-btn').count() == 1 and p.locator('main .bk').count() == 0, t[:700]   # beta 1.18: back on the two choices
     shot(p, '25b_snap_after_hand')
     # a note saved today is opened and corrected (the page of the notes is no longer a tab of this access)

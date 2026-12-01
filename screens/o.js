@@ -335,7 +335,7 @@ A.snap = function (el) {
   shrinkPhoto(f, function (url) {
     try { el.value = ''; } catch (e) {}
     S.snapBusy = false;
-    if (!url) { S.notice = 'This picture cannot be opened. Take the picture again.'; return render(); }
+    if (!url) { S.notice = 'This picture cannot be opened. Take the picture again.'; errSignal(); return render(); }
     outAdd(url.split(',')[1], function () { S.snapOk = Date.now(); S.snapThumb = url; okSignal(); render(); });
   });
 };
@@ -346,10 +346,20 @@ function snapMarks() {
   for (var i = 0; i < Math.min(today, 24); i++) h += '<span class="snap-mark ' + (i < sent ? 'is-sent' : 'is-wait') + '">' + ic(i < sent ? 'okc' : 'clock') + '</span>';
   return '<div class="snap-marks" aria-label="' + today + ' pictures today, ' + sent + ' sent">' + h + '</div>';
 }
-/* a short high sound and a long vibration: the picture is kept */
+/* beta 1.28 (Mauro, 1/12): a sound for "done" and one for "not done", different from the click of a touch, so the result is known
+   without reading. Done: two notes going up and a double vibration. Not done: one low note and a long vibration */
+function tones(list, vol) {
+  try { var a = S.audio; if (!a) return; if (a.state === 'suspended') a.resume(); var t0 = a.currentTime;
+    list.forEach(function (n) { var o = a.createOscillator(), g = a.createGain(), t = t0 + n[1]; o.type = n[3] || 'sine'; o.frequency.value = n[0]; g.gain.setValueAtTime(0.0001, a.currentTime); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + n[2]); o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + n[2] + 0.01); });
+  } catch (e) {}
+}
 function okSignal() {
   try { if (navigator.vibrate) navigator.vibrate([90, 70, 90]); } catch (e) {}
-  try { var a = S.audio; if (!a) return; if (a.state === 'suspended') a.resume(); var o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.2, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.35); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.36); } catch (e) {}
+  tones([[660, 0, 0.14], [990, 0.13, 0.3]], 0.2);
+}
+function errSignal() {
+  try { if (navigator.vibrate) navigator.vibrate(400); } catch (e) {}
+  tones([[200, 0, 0.45, 'triangle']], 0.3);
 }
 /* the phone lets a page make a sound only after a touch: the sound is made ready at the first touch */
 document.addEventListener('pointerdown', function () { try { if (!S.audio) { var C = window.AudioContext || window.webkitAudioContext; if (C) S.audio = new C(); } else if (S.audio.state === 'suspended') S.audio.resume(); } catch (e) {} }, { passive: true });
@@ -654,7 +664,7 @@ A.key = function (el) {
   if (k !== 'ok') { if (S.pin.length >= 4) return; S.pin += k; S.msg = ''; return render(); }
   if (S.pin.length !== 4) return;
   var mode = S.pinMode, st = (view().settings || {})[mode];
-  if (!st || !st.salt) { S.msg = mode === 'delivery' && view().settings && view().settings.entry ? 'The overview has not set the deliveries PIN yet.' : 'Open CYP EAT once with internet.'; return render(); }
+  if (!st || !st.salt) { S.msg = mode === 'delivery' && view().settings && view().settings.entry ? 'The overview has not set the deliveries PIN yet.' : 'Open CYP EAT once with internet.'; errSignal(); return render(); }
   var cred = credOf(st.salt, S.pin), pin = S.pin;
   function enterAs() { S.verif[mode] = sha256('v:' + cred); KV.set('verif', S.verif); KV.set('lastmode', mode); S.sess = { mode: mode, cred: cred, nid: '', name: mode === 'delivery' ? 'Deliveries' : '', centre: '' }; KV.set('sess', S.sess); S.pin = ''; S.good = ''; startSession(); }
   /* beta 1.26 (Mauro, 1/12: "il tempo di accesso dopo il login è aumentato", Seferino pressed several times): a PIN this phone has
@@ -671,11 +681,11 @@ A.key = function (el) {
   post({ action: 'login', mode: mode, cred: cred }).then(function (res) {
     S.busy = false; S.online = true;
     if (res && res.ok) return enterAs();
-    S.pin = ''; S.msg = res && res.error === 'locked' ? 'Too many wrong PINs. Wait one minute.' : 'Wrong PIN. Try again.'; render();
+    S.pin = ''; S.msg = res && res.error === 'locked' ? 'Too many wrong PINs. Wait one minute.' : 'Wrong PIN. Try again.'; errSignal(); render();
   }).catch(function () {
     S.busy = false; S.online = false;
     if (S.verif[mode] && S.verif[mode] === sha256('v:' + cred)) return enterAs();
-    S.pin = ''; S.msg = S.verif[mode] ? 'Wrong PIN. Try again.' : 'No internet. The first time on this phone needs internet.'; render();
+    S.pin = ''; S.msg = S.verif[mode] ? 'Wrong PIN. Try again.' : 'No internet. The first time on this phone needs internet.'; errSignal(); render();
   });
 };
 function remember() { KV.set('sess', S.sess); KV.set('me', { nid: S.sess.nid, name: S.sess.name, centre: S.sess.centre }); }
@@ -841,18 +851,19 @@ A.partOff = function (el) { S.f.parts.splice(Number(el.getAttribute('data-i')), 
 A.noteCentre = function (el) { S.f.centre = el.getAttribute('data-id'); S.keepScroll = true; render(); };
 A.noteCentreSel = function (el) { S.f.centre = el.value; S.keepScroll = true; render(); };
 A.noteSave = function () {
-  var f = S.f, db = view(), no = eatNoteNo(f.no), q = {}, any = false;
-  if (!no) { S.notice = L('Write the note number: the red number on the note.'); return render(); }
-  if (!eatIsDate(f.date) || f.date > todayStr()) { S.notice = L('Check the date: it cannot be after today.'); return render(); }
-  var dl = S.sess.mode === 'delivery';
-  if (!eatCentre(db, f.centre)) { S.notice = L('Choose who the note is for.'); return render(); }
+  var f = S.f, db = view(), no = eatNoteNo(f.no), q = {}, any = false, dl = S.sess.mode === 'delivery';
+  function bad(m) { S.notice = m; if (dl) errSignal(); return render(); }
+  if (!no) return bad(L('Write the note number: the red number on the note.'));
+  if (!eatIsDate(f.date) || f.date > todayStr()) return bad(L('Check the date: it cannot be after today.'));
+  if (!eatCentre(db, f.centre)) return bad(L('Choose who the note is for.'));
   for (var k in f.q) { var n = eatNum(f.q[k]); if (n != null && n > 0) { q[k] = n; any = true; } }
-  if (!any) { S.notice = L('Write at least one quantity.'); return render(); }
+  if (!any) return bad(L('Write at least one quantity.'));
   var other = eatNote(db, no);
-  if (other && no !== f.orig && f.dupOk !== no) { f.dupOk = no; S.notice = 'Note ' + no + L(' is already saved') + ' (' + centreName(other.centre) + ', ' + dayName(other.date) + '). ' + L('Press Save again to replace it.'); return render(); }
+  if (other && no !== f.orig && f.dupOk !== no) { f.dupOk = no; return bad('Note ' + no + L(' is already saved') + ' (' + centreName(other.centre) + ', ' + dayName(other.date) + '). ' + L('Press Save again to replace it.')); }
   /* a new number for the same paper note: the old number is removed */
   if (f.orig && f.orig !== no) { var old = eatNote(db, f.orig); if (old) queueNote(old.centre, old.date, { no: old.data.no, q: old.data.q, days: old.data.days, remark: old.data.remark, recv: old.data.recv, off: true }); }
   queueNote(f.centre, f.date, { no: no, q: q, parts: (f.parts || []).filter(function (pt) { return pt.to !== f.centre; }), days: f.days || null, remark: (f.remark || '').trim(), recv: (f.recv || '').trim(), photo: f.photo || '' });
+  if (dl) okSignal();
   var rd = f.rdId && S.rd && S.rd.id === f.rdId ? S.rd : null;
   if (rd) {
     rd.saved.push(no); if (!f.photo) rd.savedNo = no; rd.i++;
@@ -864,7 +875,7 @@ A.noteSave = function () {
     /* back to the photos: the next note of the same picture, or the thank you */
     var v = S.dvBack; S.dvBack = null;
     if (v && v.reads) { v.saved.push(no); if (v.i + 1 < v.reads.length) { v.i++; v.sentence = readSentence(view(), v.reads[v.i]); S.dv = v; } else S.dv = { step: 'saved', nos: v.saved, unclear: v.unclear }; }
-    else { S.dv = { step: 'start' }; go('snap'); S.good = 'Note ' + no + ' saved.'; okSignal(); return render(); }
+    else { S.dv = { step: 'start' }; go('snap'); S.good = 'Note ' + no + ' saved.'; return render(); }
     return go('deliver');
   }
   S.week = eatMonday(f.date); go('deliveries'); S.good = 'Note ' + no + ' saved.'; render();

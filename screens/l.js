@@ -141,7 +141,7 @@ SCREENS.plan = function () {
     field('Remark', 'plr', plInput('plr', S.f.plr, 'Remark', true)) +
     btn('Save the menu of the week', 'data-a="plSave"', 'primary block', 'check');
 };
-function dvError(title, msg, retry) { S.dv = { step: 'error', title: title, msg: msg, retry: !!retry, img: S.dv && S.dv.img, data: S.dv && S.dv.data }; render(); }
+function dvError(title, msg, retry) { S.dv = { step: 'error', title: title, msg: msg, retry: !!retry, img: S.dv && S.dv.img, data: S.dv && S.dv.data }; errSignal(); render(); }
 function dvRead() {
   var v = S.dv;
   if (!navigator.onLine) return dvError('No internet', 'The picture is read on the internet. Try again when there is internet.', true);
