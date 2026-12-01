@@ -113,7 +113,7 @@ function topBar() {
   var st = !S.online ? ['wifioff', 'Offline'] : (S.queue.length ? ['sync', 'Sending'] : ['okc', 'Saved']);
   return '<header class="hdr"><div class="cyp-appbar cyp-appbar--fixed">' +
     /* beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark opens the first page of the access */
-    '<button class="cyp-appbar__plate eat-home" data-a="home" aria-label="CYP EAT: back to the first page"><img src="' + LOGO + '" alt="" width="133" height="28"></button><span class="cyp-appbar__where">' + esc(whereText()) + '</span>' +
+    '<button class="eat-home" data-a="home" aria-label="CYP EAT: back to the first page"><span class="cyp-appbar__plate"><img src="' + LOGO + '" alt="" width="133" height="28"></span></button><span class="cyp-appbar__where">' + esc(whereText()) + '</span>' +
     /* Comment: the only button of the bar, before the sync state, one tap from any page (AppBar, 24/11). More > Comment does the same */
     '<button class="cyp-appbar__action" data-a="comment" aria-label="Comment">' + ic('msg') + '</button>' +
     /* beta 1.7 (comment of 26/11 from the overview): back to the page with the three accesses, top right; the More page is gone */
@@ -131,7 +131,7 @@ function navItems() {
   var m = S.sess.mode;
   return (m === 'admin' ? [['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [] : [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
 }
-function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin') return s === 'settings' ? s : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
+function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin') return s === 'settings' || s === 'setsec' ? 'settings' : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
 function navBar(wide) {
   if (!navItems().length) return '';
   var on = navOn(), links = navItems().map(function (x) { return '<a href="#" class="navi' + (wide ? ' label-caps' : '') + '" data-a="go" data-to="' + x[0] + '"' + (x[0] === on ? ' aria-current="page"' : '') + '>' + (wide ? '' : ic(x[2])) + x[1] + '</a>'; }).join('');
@@ -152,7 +152,7 @@ function render() {
   var fresh = S.shown !== scr;
   var tabs = hasNav() && !WIDE.matches;
   /* forms and lists are narrow on a computer, the overview is wide; the first screens are centred and end with the thin chitenge strip */
-  h = topBar() + '<main class="cyp-content' + (S.sess && S.sess.mode === 'admin' && scr === 'overview' ? ' cyp-content--wide' : '') + (S.sess ? '' : ' cyp-signin') + (fresh ? ' cyp-enter' : '') + '">' + noticeHtml() + body + '</main>';
+  h = topBar() + '<main class="cyp-content' + (S.sess && S.sess.mode === 'admin' && NAV[scr] === 'overview' ? ' cyp-content--wide' : '') + (S.sess ? '' : ' cyp-signin') + (fresh ? ' cyp-enter' : '') + '">' + noticeHtml() + body + '</main>';
   if (tabs) h += navBar(false);
   if (!S.sess) h += '<div class="cyp-chitenge"></div>';
   var y = window.scrollY, same = S.shown === scr;
@@ -162,7 +162,8 @@ function render() {
   var w = app.querySelector('.cyp-appbar__where');
   if (w && w.textContent && w.scrollWidth > w.clientWidth + 1) app.querySelector('main').insertAdjacentHTML('afterbegin', '<p class="heading-3 place">' + w.innerHTML + '</p>');
   /* a new screen starts at the top; the same screen stays where the person is */
-  if (S.keepScroll || same) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  if (S.backY != null) window.scrollTo(0, S.backY); else if (S.keepScroll || same) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  S.backY = null;
   /* numbers count once, when their page or chapter comes in */
   if (fresh || S.anim) countUp(app); S.anim = '';
   S.keepScroll = false; S.shown = scr; S.waiting = false;
@@ -187,9 +188,10 @@ function openModal(fn) { S.modal = fn; drawModal(); }
 function vvSet() { var v = window.visualViewport; if (!v) return; document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px'); document.documentElement.style.setProperty('--vvt', Math.round(v.offsetTop) + 'px'); }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', vvSet); window.visualViewport.addEventListener('scroll', vvSet); vvSet(); }
 function closeModal() { S.modal = null; drawModal(); if (S.waiting) render(); }
-var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', overview: 'overview', settings: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
+var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', overview: 'overview', ovcentre: 'overview', ovday: 'overview', settings: 'settings', setsec: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
 /* More remembers the page the person came from and what was written on it: a comment is about that page, and Back returns to it with nothing lost */
-function go(scr, back) { if (!back && S.sess && S.scr && S.scr !== scr) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); } catch (e) {} }
+/* beta 1.30: the place on the page is kept when another page opens over it, and found again with Back */
+function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (!back && S.sess && S.scr && S.scr !== scr) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); } catch (e) {} }
   peopleFlush(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
 function backFromMore(msg) {

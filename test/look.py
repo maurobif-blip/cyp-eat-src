@@ -52,11 +52,12 @@ with sync_playwright() as pw:
         nav(p, 'today'); p.locator('.step[data-to="after"]').click(); look(p, '12_leftovers', tag); nav(p, 'today')
         p.locator('[data-a="comment"]').click(); look(p, '13_comment', tag); p.locator('[data-a="modalClose"]').click()
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
-        p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); look(p, '13b_snap', tag); p.locator('nav [data-to="deliver"]').click(); p.wait_for_timeout(150); look(p, '14_deliver', tag); p.locator('[data-a="dvHand"]').click(); look(p, '15_note', tag)
+        p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); look(p, '13b_snap', tag); p.locator('main [data-to="deliver"]').click(); p.wait_for_timeout(150); look(p, '14_deliver', tag); p.locator('main .bk').click(); p.wait_for_timeout(150); p.locator('[data-a="dvHand"]').click(); look(p, '15_note', tag)
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
         p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876', start=False); look(p, '16_overview', tag)
-        # beta 1.11: one page; a canteen opens its days under the rest
-        p.locator('a.ovc[data-id="MIN"]').click(); look(p, '17_overview_centre', tag); p.locator('[data-a="ovAll"]').click(); p.wait_for_timeout(300)
+        # beta 1.30: a canteen is a page, a day of a canteen is a page
+        p.locator('a.ovc[data-id="MIN"]').click(); look(p, '17_overview_centre', tag); p.locator('main tr[data-a="ovDay"]').nth(3).click(); look(p, '17b_overview_day', tag)
+        p.locator('main .bk').click(); p.wait_for_timeout(200); p.locator('main .bk').click(); p.wait_for_timeout(300)
         nav(p, 'settings'); look(p, '20_settings', tag); p.locator('[data-a="setSec"][data-s="centres"]').click(); look(p, '21_centres', tag)
         # beta 1.0: the counts of a day removed by the overview, and its window
         p.locator('[data-a="setSec"][data-s=""]').click(); p.wait_for_timeout(100); p.locator('[data-a="setSec"][data-s="remove"]').click(); p.wait_for_timeout(100); p.select_option('#rc', 'MIN'); look(p, '22_remove_day', tag)

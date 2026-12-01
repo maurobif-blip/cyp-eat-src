@@ -69,6 +69,7 @@ with sync_playwright() as pw:
     p.locator('[data-a="mode"][data-m="admin"]').click(); p.wait_for_timeout(100)
     # beta 1.28 (Mauro, 1/12): a wrong PIN gives the long vibration (and the low sound) of "not done", for every access
     p.evaluate("window.__vibs = []; navigator.vibrate = (x) => { window.__vibs.push(JSON.stringify(x)); return true; }")
+    assert '{' not in p.inner_text('body') and 'beta 1.' not in p.inner_text('body').split('CYP EAT beta')[0], p.inner_text('body')[:300]   # beta 1.30: no text of the style on the page (1.29 showed it)
     pin(p, '1111'); assert '400' in p.evaluate("window.__vibs"), p.evaluate("window.__vibs")
     assert 'Wrong PIN. Try again.' in body(p) and p.locator('.dots .f').count() == 0 and p.locator('.keys button[data-k="ok"]').is_disabled(); shot(p, '02b_wrong_pin')
     pin(p, '9876', start=False); t = body(p); assert 'Overview' in t and 'Week of 16/11/2026' in t and 'Canteens this week' in t and p.locator('.cyp-ground').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:300]
@@ -519,24 +520,31 @@ with sync_playwright() as pw:
     assert 'Not written yet' in t and 'Luigi' in p.inner_text('[data-gaps]') and p.locator('[data-gaps] .cyp-tag').count() == 0 and 'Short in the fridge' in t and 'Food missing' not in t, t[:2500]
     assert p.locator('.cyp-appbar__plate img').count() == 1 and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     shot(p, '10a_overview')
-    # beta 1.29 (Mauro, 1/12: "cliccare sul giorno (T) e si aprono le statistiche del giorno"): a day of a canteen opens that day, under its days
+    # beta 1.30 (Mauro, 1/12: "che si aprano più schermate, e quindi vai avanti e indietro"): a day of a canteen is a page of its own (beta 1.29: the day opens from its letter)
     assert p.locator('a.ovc.cyp-c-minsundu .dg--future[data-a]').count() == 0 and p.locator('a.ovc.cyp-c-minsundu .dg--go').count() == 4
+    p.evaluate("window.scrollTo(0, 500)"); p.wait_for_timeout(100); y0 = p.evaluate("window.scrollY"); assert y0 > 0
     p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400)
-    dy = p.inner_text('#ovday').lower(); assert p.locator('#ovsel #ovday').count() == 1 and 'minsundu' in dy and 'menu' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
+    assert p.evaluate("S.scr") == 'ovday' and p.evaluate("window.scrollY") == 0 and p.locator('a.ovc').count() == 0 and p.locator('main .bk').count() == 1
+    dy = p.inner_text('main').lower(); assert 'minsundu' in dy and 'thu 19 nov' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
     shot(p, '10d_overview_day')
-    p.locator('#ovsel tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); assert p.locator('#ovday').count() == 1, body(p)[-1500:]
-    tapt(p, 'Close the day'); p.wait_for_timeout(200); assert p.locator('#ovday').count() == 0 and p.locator('#ovsel').count() == 1
-    # beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark closes the canteen and goes back to the top
-    p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
-    assert p.locator('#ovsel').count() == 0 and p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0
-    p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
-    # a canteen opens its days, the menu of the week and the fridge
+    p.locator('[data-a="ovDayStep"][data-d="-1"]').click(); p.wait_for_timeout(200); assert 'wed 18 nov' in p.inner_text('main h1').lower() and p.locator('[data-a="ovDayStep"][data-d="1"]').count() == 1
+    p.go_back(); p.wait_for_timeout(400)   # the Back of the phone: the overview, where it was
+    assert p.evaluate("S.scr") == 'overview' and abs(p.evaluate("window.scrollY") - y0) < 5, (p.evaluate("S.scr"), p.evaluate("window.scrollY"), y0)
+    # a canteen is a page too; its days open from it; Back goes one page back
+    p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovcentre'
+    p.locator('main tr[data-a="ovDay"]').nth(3).click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovday' and 'thu 19 nov' in p.inner_text('main h1').lower()
+    p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovcentre'
+    # beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark goes back to the top of the overview
+    p.locator('main tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
+    assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
+    # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
-    t = body(p); assert 'day by day' in t and p.locator('#ovsel').count() == 1 and p.locator('[data-check="MIN"]').count() == 1 and 'Plan of the week' not in t, t[-2500:]
+    t = body(p); assert 'day by day' in t.lower() and p.locator('[data-check="MIN"]').count() == 1 and 'Plan of the week' not in t, t[-2500:]
     ck = p.inner_text('[data-check="MIN"]'); assert 'Start: no count before this week' in ck and 'End: counted Thu 19 Nov' in ck and 'Expected not known: there is no count before this week.' in ck, ck
     p.evaluate("queue({ kind: 'entry', e: { type: 'endweek', centre: 'MIN', date: '2026-11-15', meal: '', data: { q: { mm: 4, chk: 4 } }, by: '', byName: 'Overview', at: nowIso() } }); render()"); p.wait_for_timeout(900)
     ck = p.inner_text('[data-check="MIN"]'); print('CHECK MIN:', ck.replace('\n', ' | '))
     assert 'from the count of Sun 15 Nov' in ck and 'Start 4 + delivered 48 − cooked 21.91 = expected 30.09 · counted 24' in ck and '6.09 chickens short' in ck and '12 kg more' in ck and 'Daily food counted on 1 of 4 days' in ck and 'shows as short' in ck and p.locator('[data-check="MIN"] .cyp-tag--danger').count() == 0, ck
+    p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'overview'
     t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[t.find('Canteens this week'):][:1500]
     # beta 1.23 (review 1/12): the tile counts only the days that are over or complete: never more counted days than open days
     import re as _re; tl = p.locator('.cyp-stat').first.inner_text(); m_ = _re.search(r'(\d+) of (\d+) open days? counted', tl); assert m_ and int(m_.group(1)) <= int(m_.group(2)), tl
@@ -544,7 +552,6 @@ with sync_playwright() as pw:
     assert p.evaluate("doneDays({ days: [{ date: '2026-11-19', st: 'done', eaten: 50, plan: 120 }] }, '2026-11-19').days") == 1
     assert 'The 4 weeks up to Thu 19 Nov (a day counts once it is over or complete)' in t, t[t.find('What the counts say'):][:900]
     mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
-    tapt(p, 'Close Minsundu', exact=False); p.wait_for_timeout(200); assert p.locator('#ovsel').count() == 0
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
     dl.value.save_as('/tmp/eat_export.xlsx')

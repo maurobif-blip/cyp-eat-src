@@ -64,7 +64,7 @@ function backTarget() {
 A.home = function () {
   if (!S.sess || S.modal) return;
   var m = S.sess.mode, to = m === 'admin' ? 'overview' : (m === 'delivery' ? 'snap' : (S.sess.centre ? 'today' : 'centre'));
-  if (m === 'admin') { S.ovC = ''; S.ovD = ''; }
+  if (m === 'admin') { S.ovC = ''; S.ovD = ''; S.scrollAt = {}; }
   if (m === 'delivery') S.dv = { step: 'start' };
   S.hist = []; go(to, true); try { window.scrollTo(0, 0); } catch (e) {}
 };

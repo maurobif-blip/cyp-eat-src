@@ -10,11 +10,11 @@ function dayDots(a, c) {
   }).join('') + '</span>';
 }
 /* one day of one canteen: what was on the menu, the food taken out, the portions of each meal, then the facts of the Daily screen */
-function ovDayCard(db, c, a, d) {
+function ovDayBody(db, c, a, d) {
   var x = a.days.filter(function (y) { return y.date === d; })[0]; if (!x) return '';
-  var nm = '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>', head = h2(nm + ' · ' + esc(dayName(d))), close = btn('Close the day', 'data-a="ovDayClose"', '', 'x');
+  var nm = '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>', head = title(nm + ' · ' + esc(dayName(d)));
   var sk = eatGet(db, 'dskip', c.id, d, '');
-  if (x.st === 'absent') return '<div id="ovday">' + head + banner('', 'Nobody of the team was at the centre' + (sk && sk.byName ? ' (' + esc(sk.byName) + ')' : '') + '. This day has no data.') + close + '</div>';
+  if (x.st === 'absent') return head + banner('', 'Nobody of the team was at the centre' + (sk && sk.byName ? ' (' + esc(sk.byName) + ')' : '') + '. This day has no data.');
   var dm = eatDayMenu(db, c.id, d), b = eatGet(db, 'dbefore', c.id, d, ''), meals = [];
   c.meals.forEach(function (m) {
     var fx = eatFixed(db, c.id, m), pd = eatPlanDay(db, c.id, d), p = eatGet(db, 'people', c.id, d, m);
@@ -25,8 +25,28 @@ function ovDayCard(db, c, a, d) {
     ['Menu', esc(dayMenuText(db, dm)) + (dm.saved ? '' : ' <span class="muted">(menu of the week, not written that day)</span>') + (dm.cook ? ' · head cook ' + esc(dm.cook) : '')],
     ['Food taken out', sk && sk.data.on ? 'Marked as not counted' : (b ? esc(qtyLine(db, b.data.q, b.data.u)) || '–' : 'Not counted')],
     ['Portions by meal', esc(meals.join(' · '))]];
-  return '<div id="ovday">' + head + card('<dl class="cyp-kv">' + kv.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' + (sk && sk.data.on ? '' : dayFacts(db, c.id, d, true)), 'data-ovday') + close + '</div>';
+  return head + card('<dl class="cyp-kv">' + kv.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' + (sk && sk.data.on ? '' : dayFacts(db, c.id, d, true)), 'data-ovday');
 }
+/* beta 1.30 (Mauro, 1/12: "che si aprano più schermate, e quindi vai avanti e indietro"): a canteen and a day of a canteen are pages of their own,
+   with Back (and the Back of the phone) to the page before */
+function ovName(c) { return '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>'; }
+SCREENS.ovcentre = function () {
+  var db = view(), c = eatCentre(db, S.ovC); if (!c) return title('Overview') + '<p class="muted">This canteen is not in the list any more.</p>';
+  var cs = canteens(db), wide = WIDE.matches, a = eatAccount(db, c.id, S.week, todayStr());
+  var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
+  return title(ovName(c)) + weekBar() + '<p class="body-strong">' + verdictTag(a) + '</p>' +
+    h2('Day by day') + small('Open a day to see what was eaten.') +
+    card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) +
+    planCard(db, cs, c.id, wide) + checkCard(db, c.id, wide);
+};
+SCREENS.ovday = function () {
+  var db = view(), c = eatCentre(db, S.ovC); if (!c || !S.ovD) return title('Overview');
+  var a = eatAccount(db, c.id, eatMonday(S.ovD), todayStr()), body = ovDayBody(db, c, a, S.ovD);
+  /* the day before and the day after, without going back */
+  var prev = eatAddDays(S.ovD, -1), next = eatAddDays(S.ovD, 1), t = todayStr();
+  return body + '<div class="two">' + btn(WD[eatWeekday(prev)] + ' ' + Number(prev.slice(8, 10)), 'data-a="ovDayStep" data-d="-1"', '', 'back') +
+    (next <= t ? btn(WD[eatWeekday(next)] + ' ' + Number(next.slice(8, 10)), 'data-a="ovDayStep" data-d="1"', '', 'next') : '') + '</div>';
+};
 /* beta 1.12 (Mauro, 26/11: "there is always the warning, there's too much alarm"): red and yellow only for what the numbers say (food short in the
    fridge, portions not accounted, above the margin); what is not written yet is grey */
 var VERDICT = { danger: ['danger', 'Food missing'], warn: ['warn', 'To check'], ok: ['ok', 'Good'], part: ['', 'Not complete'], none: ['', 'Nothing written'] };
@@ -99,7 +119,6 @@ function usageCard(db, cs, accs, mon, today, wide) {
 SCREENS.overview = function () {
   var db = view(), cs = canteens(db), wide = WIDE.matches, t = todayStr(), mon = S.week;
   var accs = cs.map(function (c) { return eatAccount(db, c.id, mon, t); });
-  var sel = cs.some(function (c) { return c.id === S.ovC; }) ? S.ovC : '';
   var tot = { plan: 0, eatenPl: 0, eatenDays: 0, open: 0, past: 0, done: 0, miss: 0, missP: 0, notes: 0, unacc: 0 };
   var fin = accs.map(function (a) { return doneDays(a, t); });
   accs.forEach(function (a, i) { var f = fin[i]; tot.eatenDays += f.days; tot.open += f.open; tot.plan += f.plan; tot.eatenPl += f.eatenPl; tot.past += a.past; tot.done += a.done; tot.miss += a.missing.length; tot.unacc += a.unacc; a.missing.forEach(function (m) { tot.missP += m.portions || 0; }); tot.notes += a.notes; if (a.fridge) tot.fridges = (tot.fridges || 0) + 1; });
@@ -170,14 +189,6 @@ SCREENS.overview = function () {
     })));
   });
   out += h2('Last four weeks') + card(table([['Canteen']].concat(wk.map(function (w) { return ['Week of ' + dmy(w).slice(0, 5)]; })), trows, null, { dense: true }));
-  /* one canteen open: its days, the menu of the week against what happened, the fridge */
-  if (sel) {
-    var si = cs.map(function (c) { return c.id; }).indexOf(sel), a = accs[si], c = cs[si];
-    var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
-    out += '<div id="ovsel">' + h2('<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span> day by day') +
-      card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) +
-      (S.ovD ? ovDayCard(db, c, a, S.ovD) : '') + planCard(db, cs, sel, wide) + checkCard(db, sel, wide) + btn('Close ' + esc(shown(c.name)), 'data-a="ovAll"', '', 'x') + '</div>';
-  }
   return out + '<div class="two">' + btn('Open the delivery notes', 'data-a="go" data-to="deliveries"', '', 'truck') + btn('Export all data in Excel', 'data-a="export"', '', 'down') + '</div>' +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + (S.lastSync ? ' · updated ' + new Date(S.lastSync).toTimeString().slice(0, 5) : '') + '</p>';
 };
@@ -262,7 +273,9 @@ function signOut(msg) { S.hist = []; S.sess = null; KV.del('sess'); S.scr = 'sig
 
 /* ===================== actions ===================== */
 var A = {};
-A.setSec = function (el) { S.setSec = el.getAttribute('data-s'); S.notice = ''; S.good = ''; render(); };
+/* beta 1.30: a part of Settings is a page: Back (and the Back of the phone) comes back to the list */
+A.setSec = function (el) { var s2 = el.getAttribute('data-s'); if (!s2) return S.scr === 'setsec' ? A.histBack() : go('settings'); S.setSec = s2; go('setsec'); };
+SCREENS.setsec = function () { return S.setSec ? SCREENS.settings() : title('Settings'); };
 A.rmCentre = function (el) { S.f.rc = el.value; S.f.rt = {}; S.good = ''; S.keepScroll = true; render(); };
 A.rmDay = function (el) { if (eatIsDate(el.value) && el.value <= todayStr()) { S.f.rd = el.value; S.f.rt = {}; } S.good = ''; S.keepScroll = true; render(); };
 A.rmPick = function (el) { var g = el.getAttribute('data-g'); S.f.rt = S.f.rt || {}; S.f.rt[g] = !rmOn(g); S.keepScroll = true; render(); };
@@ -933,10 +946,10 @@ A.ovStart = function () { S.ovOn = true; S.anim = 'next'; render(); window.scrol
 A.ovSec = function (el) { var ids = OVSECS.map(function (x) { return x[0]; }), to = el.getAttribute('data-s'), was = ids.indexOf(S.ovSec || 'plates'); if (ids.indexOf(to) < 0 || ids.indexOf(to) === was) return; S.anim = ids.indexOf(to) < was ? 'prev' : 'next'; S.ovSec = to; render(); window.scrollTo(0, 0); };
 A.ovBack = function () { var ids = OVSECS.map(function (x) { return x[0]; }), was = ids.indexOf(S.ovSec || 'plates'); if (was > 0) { S.ovSec = ids[was - 1]; S.anim = 'prev'; } else S.ovOn = false; render(); window.scrollTo(0, 0); };
 A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render(); };
-A.ovOpen = function (el) { if (S.ovC !== el.getAttribute('data-id')) S.ovD = ''; S.ovC = el.getAttribute('data-id'); S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
-A.ovAll = function () { S.ovC = ''; S.ovD = ''; S.keepScroll = true; render(); };
-A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); S.keepScroll = true; render(); var o = document.getElementById('ovday'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
-A.ovDayClose = function () { S.ovD = ''; S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
+A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); };
+A.ovAll = function () { S.ovC = ''; go('overview'); };
+A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
+A.ovDayStep = function (el) { S.ovD = eatAddDays(S.ovD, Number(el.getAttribute('data-d'))); render(); window.scrollTo(0, 0); };
 A.role = function (el) { S.f.role = el.getAttribute('data-r'); S.keepScroll = true; render(); };
 A.nameAdd = function () {
   var nm = (S.f.nn || '').trim(); if (!nm) { S.notice = 'Write the name.'; return render(); }
