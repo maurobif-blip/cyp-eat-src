@@ -774,9 +774,13 @@ with sync_playwright() as pw:
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28340'][0]
     assert n['data']['q'] == {'mm': 12} and n['data']['photo'].startswith('inboxphoto_') and n['byName'] == 'Deliveries', n
     ib = inbox(); assert sorted(x['done'] for x in ib) == [False, False, True] and [x['readN'] for x in ib if x['done']] == [1], ib
-    # a photo that is not a delivery note leaves the list, asked twice
+    # a photo that is not needed leaves the list, asked twice; beta 1.24: a copy of a note already saved is said so
     p.locator('[data-a="dvHand"]').count(); tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
-    tapt(p, 'Not a delivery note: take this photo off the list'); assert 'Press again to take this photo off the list' in body(p)
+    t = body(p); assert 'Note 28301 is already saved (Holy Family, Thu 19 Nov): this photo is probably a copy.' in t, t[:900]   # the reader read 28301, saved before
+    p.fill('#nno', '28399'); p.evaluate("render()"); p.wait_for_timeout(150)
+    assert 'is already saved' not in body(p) and p.get_by_role('button', name='Not needed (a copy, or not a note): take this photo off the list').count() == 1
+    p.fill('#nno', '28301'); p.evaluate("render()"); p.wait_for_timeout(150)
+    tapt(p, 'Already saved: take this photo off the list'); assert 'Press again to take this photo off the list' in body(p)
     tapt(p, 'Press again to take this photo off the list'); p.wait_for_timeout(1200)
     t = body(p); assert 'Photo taken off the list' in t and '1 photo to check' in t, t[:700]
     ib = inbox(); assert sorted((x['done'], x['discarded']) for x in ib) == [(False, False), (True, False), (True, True)], ib

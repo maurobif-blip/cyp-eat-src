@@ -140,6 +140,14 @@ A.inboxNext = function () {
     rdApply(rd);
   })['catch'](function () { S.inboxOpen = false; S.notice = 'The photo could not be opened. Try again.'; render(); });
 };
+/* beta 1.24 (comment of Mauro, 1/12: "quando c'è una foto da fare check, ma questa è una copia, dovrebbe esserci un opzione per
+   rimuoverla in quanto già uppata"): when the number on the form is a note already saved, the form says the photo is probably a copy and
+   the button to take it off the list says so */
+function inboxDropBtn(f) {
+  var no = String(f.no || '').trim(), o = no && no !== f.orig ? eatNote(view(), no) : null;
+  return (o ? banner('warn', 'Note ' + esc(no) + ' is already saved (' + esc(centreName(o.centre)) + ', ' + dayName(o.date) + '): this photo is probably a copy.') : '') +
+    btn(f.dropAsk ? 'Press again to take this photo off the list' : (o ? 'Already saved: take this photo off the list' : 'Not needed (a copy, or not a note): take this photo off the list'), 'data-a="inboxDrop"', 'danger');
+}
 A.inboxDrop = function () {
   var f = S.f, rd = S.rd; if (!rd || !rd.inbox || f.rdId !== rd.id) return;
   if (!f.dropAsk) { f.dropAsk = true; S.keepScroll = true; return render(); }
@@ -170,6 +178,6 @@ def b25(s):
     rep("  var img = '<img class=\"photo rdimg\" src=\"' + rd.img + '\" alt=\"The photo of the delivery note\">';",
         "  var img = '<img class=\"photo rdimg' + (rd.inbox ? ' rdbig' : '') + '\" src=\"' + rd.img + '\" alt=\"The photo of the delivery note\">' + (rd.inbox && rd.at ? small('Picture taken on ' + dayName(eatToday(rd.at)) + '.') : '');")
     rep("return img + banner('warn', 'Filled in from the photo: check every number with the paper.' +", "return img + banner('warn', (rd.inbox ? 'Filled in from the photo: check every number with the picture.' : 'Filled in from the photo: check every number with the paper.') +")
-    rep("    btn('Save the note', 'data-a=\"noteSave\"', 'primary block') +\n    (f.orig ?", "    btn('Save the note', 'data-a=\"noteSave\"', 'primary block') +\n    (S.rd && S.rd.inbox && f.rdId === S.rd.id ? btn(f.dropAsk ? 'Press again to take this photo off the list' : 'Not a delivery note: take this photo off the list', 'data-a=\"inboxDrop\"', 'danger') : '') +\n    (f.orig ?")
+    rep("    btn('Save the note', 'data-a=\"noteSave\"', 'primary block') +\n    (f.orig ?", "    btn('Save the note', 'data-a=\"noteSave\"', 'primary block') +\n    (S.rd && S.rd.inbox && f.rdId === S.rd.id ? inboxDropBtn(f) : '') +\n    (f.orig ?")
     rep("    if (dl) { S.dv = { step: 'saved', nos: rd.saved, unclear: 0 }; return go('deliver'); }\n  }", "    if (rd.inbox) { inboxDone(rd.inbox, false); S.rd = null; }\n    if (dl) { S.dv = { step: 'saved', nos: rd.saved, unclear: 0 }; return go('deliver'); }\n  }")
     return s
