@@ -48,7 +48,11 @@ function usageCard(db, cs, mon, today, wide) {
       var u = eatDayUse(db, c.id, d), P = port[c.id]; if (u.base == null || u.skipped) continue;
       P.days++; P.eaten += u.base;
       if (u.cookedP != null && u.remained != null) { P.cooked += u.cookedP; P.left += u.leftPortions || 0; P.unacc += u.cookedP - u.base - (u.leftPortions || 0); }
-      for (var k in u.used) { var v = u.used[k], b = eatBaseOf(u, k); if (v == null || !(v > 0) || !(b > 0)) continue; var a = acc[c.id][k] = acc[c.id][k] || { v: 0, p: 0, d: 0 }; a.v += v; a.p += b; a.d++; foods[k] = 1; }
+      /* a day with two proteins and the portions of each not counted (Nkwazi 26/11: pork and chicken, Mauro 1/12): the portions that ate
+         each protein are not known, so neither protein counts that day */
+      var rel = Object.keys(u.used).filter(function (k) { var it = eatItem(db, k); return it && it.relish && u.used[k] > 0; });
+      for (var k in u.used) { var v = u.used[k], b = eatBaseOf(u, k); if (v == null || !(v > 0) || !(b > 0)) continue;
+        if (rel.length > 1 && rel.indexOf(k) >= 0 && b === u.base) continue; var a = acc[c.id][k] = acc[c.id][k] || { v: 0, p: 0, d: 0 }; a.v += v; a.p += b; a.d++; foods[k] = 1; }
     }
   });
   var ids = Object.keys(foods).filter(function (k) { return eatItem(db, k); }), shownCs = cs.filter(function (c) { return port[c.id].days; });
@@ -70,7 +74,7 @@ function usageCard(db, cs, mon, today, wide) {
   var cards = card(h3('Portions') + kv(shownCs.map(function (c) { var P = port[c.id]; return [esc(shown(c.name)), nf(Math.round(P.eaten / P.days)) + ' a day, ' + plural(P.days, 'day', 'days') + (P.cooked ? ' · ' + pct(P.left, P.cooked) + ' left · ' + pct(P.unacc, P.cooked) + ' not accounted' : '')]; }))) +
     ids.map(function (k) { return card(h3(esc(eatItem(db, k).name) + ' a portion') + kv(shownCs.filter(function (c) { return acc[c.id][k]; }).map(function (c) { return [esc(shown(c.name)), per(c, k)]; }))); }).join('');
   return h2('What the counts say') + (wide ? card(table(head, rows)) : cards) +
-    small('The 4 weeks up to ' + dayName(to) + '. A portion: the food taken out ÷ the portions that ate it, on the days with both counted (dinner and other places from the menu of the week when they are not counted). Portions left and not accounted: share of the portions cooked, on the days with the portions cooked and the leftovers written.');
+    small('The 4 weeks up to ' + dayName(to) + '. A portion: the food taken out ÷ the portions that ate it, on the days with both counted (a day with two proteins counts only when the portions of each are counted) (dinner and other places from the menu of the week when they are not counted). Portions left and not accounted: share of the portions cooked, on the days with the portions cooked and the leftovers written.');
 }
 SCREENS.overview = function () {
   var db = view(), cs = canteens(db), wide = WIDE.matches, t = todayStr(), mon = S.week;

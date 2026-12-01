@@ -8,7 +8,7 @@ SCREENS.deliveries = function () {
     var ns = notes.filter(function (n) { return eatNoteHas(n, c.id); }); if (!ns.length) return; any = true;
     var tot = {}; ns.forEach(function (n) { var nq = eatNoteQ(n, c.id); for (var k in nq) tot[k] = (tot[k] || 0) + nq[k]; });
     out += h2(esc(shown(c.name))) + list(ns.map(function (n) {
-      return linkRow('truck', 'No. ' + esc(n.data.no) + ' · ' + dayName(n.date), esc(noteItems(db, eatNoteQ(n, c.id))) + (n.centre === c.id ? (n.data.parts ? ' · and ' + esc(partsText(db, n.data.parts)) : '') + ' · ' + esc(lastLine(n)) + (n.data.remark ? ' · ' + esc(n.data.remark) : '') : ' · part of the note for ' + esc(centreName(n.centre))),
+      return linkRow('truck', 'No. ' + esc(n.data.no) + ' · ' + dayName(n.date), esc(noteItems(db, eatNoteQ(n, c.id))) + (n.centre === c.id ? (n.data.parts ? ' · and ' + esc(partsText(db, n.data.parts)) : '') + (lastLine(n) ? ' · ' + esc(lastLine(n)) : '') + (n.data.remark ? ' · ' + esc(n.data.remark) : '') : ' · part of the note for ' + esc(centreName(n.centre))),
         'data-a="noteOpen" data-no="' + esc(n.data.no) + '"'); }).join('') +
       row('', 'Week', esc(noteItems(db, tot))));
   });

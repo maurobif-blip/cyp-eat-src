@@ -104,15 +104,16 @@ with sync_playwright() as pw:
     tapt(p, 'Add a delivery note'); assert 'Holy Family' in body(p)
     tapt(p, 'Save the note'); assert 'Write the note number' in body(p)
     p.fill('#nno', '28587'); p.fill('#q_chk', '48'); p.fill('#q_mm', '10'); p.fill('#nrm', '02 chickens for Chinika House'); p.fill('#nrc', 'Renard')
-    tapt(p, 'Save the note'); assert 'How long should this delivery last' in body(p)
-    pick(p, '#ndays', '3'); shot(p, '08a_note'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
-    t = body(p); assert 'for 3 days' in t and 'Note 28587 saved.' in t and 'No. 28587' in t and 'Chicken 48 chickens' in t, t[:600]
-    tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '15'); tapt(p, 'Save the note'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
-    t = body(p); assert 'Numbers not saved: 28588–28589' in t and 'how long: not written' in t, t[:600]
-    tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '16'); tapt(p, 'Save the note'); tapt(p, 'Save the note')
+    # beta 1.22 (Mauro, 1/12): no question how long the delivery lasts
+    assert 'How long should it last?' not in body(p) and p.locator('#ndays').count() == 0
+    shot(p, '08a_note'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
+    t = body(p); assert 'for 3 days' not in t and 'how long' not in t and 'Note 28587 saved.' in t and 'No. 28587' in t and 'Chicken 48 chickens' in t, t[:600]
+    tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '15'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
+    t = body(p); assert 'Numbers not saved: 28588–28589' in t, t[:600]
+    tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '16'); tapt(p, 'Save the note')
     assert 'already saved' in body(p); tapt(p, 'Save the note'); p.wait_for_timeout(300)
     assert 'Eggs 16 trays' in body(p) and 'Eggs 15 trays' not in body(p)
-    p.locator('[data-a="noteOpen"][data-no="28590"]').click(); p.fill('#nno', '28588'); tapt(p, 'Save the note'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
+    p.locator('[data-a="noteOpen"][data-no="28590"]').click(); p.fill('#nno', '28588'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
     t = body(p); assert 'No. 28588' in t and 'No. 28590' not in t and 'Numbers not saved: 28589' in t, t[:600]
     shot(p, '08b_deliveries')
     p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
@@ -529,7 +530,7 @@ with sync_playwright() as pw:
     assert 'the part cannot be more' in body(p)
     p.select_option('#pto', label='Chinika House'); p.select_option('#pit', 'mm'); p.fill('#pqt', '2'); tapt(p, 'Add the part')
     assert '2 bags of mealie meal for Chinika House' in body(p)
-    tapt(p, 'Save the note'); tapt(p, 'Save the note'); p.wait_for_timeout(1200)
+    tapt(p, 'Save the note'); p.wait_for_timeout(1200)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     n3 = [e for e in db['entries'] if e['type'] == 'note' and e['data']['no'] == '28301' and not e.get('del')][0]
     assert n3['data']['parts'][0]['q'] == {'mm': 2} and n3['data']['photo'] == 'photo_28301_abcdef', n3
@@ -779,8 +780,8 @@ with sync_playwright() as pw:
     p.locator('[data-inboxline] button').click(); p.wait_for_timeout(600)
     t = body(p); assert '1 photo to check' in t and 'Add a delivery note' in t, t[:700]
     tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
-    assert p.input_value('#nno') == '28301' and 'How long should it last?' in body(p)
-    p.fill('#nno', '28341'); tapt(p, 'Save the note'); tapt(p, 'Save the note'); p.wait_for_timeout(1500)
+    assert p.input_value('#nno') == '28301' and 'How long should it last?' not in body(p)
+    p.fill('#nno', '28341'); tapt(p, 'Save the note'); p.wait_for_timeout(1500)
     t = body(p); assert 'Note 28341 saved.' in t and 'to check' not in t, t[:700]
     ib = inbox(); assert all(x['done'] for x in ib) and len(ib) == 3, ib
     # an Enter data phone never sees the photos to check
