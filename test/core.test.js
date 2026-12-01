@@ -703,4 +703,34 @@ console.log('core tests 1.14: all passed');
   st.inbox.read = () => { throw new Error('drive'); }; assert.equal(C.eatHandle({ key: 'K', action: 'inbox_read', mode: 'admin', cred: 'A', photo: 'F1' }, st).error, 'inbox');
   assert.equal(JSON.stringify([m2.rev, m2.entries, m2.names, m2.comments]), before);   // the data are not touched (a wrong PIN is counted, as always)
 }
-console.log('core tests 1.15: all passed');
+// beta 1.23 (review 1/12): eatCountedDay, eatUnacc, eatUsage (what the counts say). Nkwazi as on 26-27/11/2026: pork and chicken with
+// the portions of each not counted (no figure for either protein), then beans alone; a day with the menu of the week alone is not counted
+{
+  const d3 = C.eatNewDb(); let k = 0; d3.centres.forEach(c => { if (c.id === 'NKW') c.left = true; });   // leftovers as portions remained, as at Nkwazi
+  const e3 = (type, date, meal, data) => C.eatApply(d3, 'entry', { id: 'u' + (++k), kind: 'entry', e: { type, centre: 'NKW', date, meal, data, by: 'n1', byName: 'Daniela', at: '2026-11-28T10:00:00Z' } }, '2026-11-28T10:00:00Z', null);
+  assert.ok(e3('dmenu', '2026-11-26', '', { meals: { Lunch: { mm: true, relish: ['prk', 'chk'], veg: '' } } }).ok);
+  assert.ok(e3('dbefore', '2026-11-26', '', { q: { prk: 20, chk: 2, mm: 0.75 }, nc: {}, u: { mm: 'unit' } }).ok);
+  assert.ok(e3('people', '2026-11-26', 'Lunch', { n: 87, done: true }).ok);
+  assert.ok(e3('dafter', '2026-11-26', '', { pr: 3, q: {}, nc: {}, u: {}, prf: { chk: 3, prk: 1 } }).ok);
+  assert.ok(e3('dmenu', '2026-11-27', '', { meals: { Lunch: { mm: true, relish: ['bea'], veg: '' } } }).ok);
+  assert.ok(e3('dbefore', '2026-11-27', '', { q: { mm: 0.75, bea: 5 }, nc: {}, u: { mm: 'unit', bea: 'use' }, pc: 95 }).ok);
+  assert.ok(e3('people', '2026-11-27', 'Lunch', { n: 85, done: true }).ok);
+  assert.ok(e3('dafter', '2026-11-27', '', { pr: 6, q: {}, nc: {}, u: {} }).ok);
+  assert.deepEqual(C.eatCountedDay(d3, 'NKW', '2026-11-26'), { counted: true, skip: false });
+  assert.deepEqual(C.eatCountedDay(d3, 'NKW', '2026-11-25'), { counted: false, skip: false });
+  const u3 = C.eatUsage(d3, 'NKW', '2026-11-23', '2026-11-29');
+  assert.equal(u3.days, 2); assert.equal(u3.eaten, 172);
+  assert.ok(!u3.food.prk && !u3.food.chk, JSON.stringify(u3.food));   // the split of the portions is not known
+  assert.equal(u3.food.mm.d, 2); assert.equal(Math.round(1000 * u3.food.mm.v / u3.food.mm.p), 207);
+  assert.equal(u3.food.bea.d, 1);
+  // not accounted only on the days with cooked, eaten and left written: 95 cooked − 85 eaten − 6 left
+  assert.equal(C.eatUnacc(C.eatDayUse(d3, 'NKW', '2026-11-27')), 4); assert.equal(C.eatUnacc(C.eatDayUse(d3, 'NKW', '2026-11-26')), null);
+  assert.equal(u3.cooked, 95); assert.equal(u3.left, 6); assert.equal(u3.unacc, 4);
+  // the same proteins with the portions of each counted: each gets its figure
+  assert.ok(e3('people', '2026-11-26', 'Lunch', { n: 87, done: true, pf: { prk: 80, chk: 7 } }).ok);
+  const u4 = C.eatUsage(d3, 'NKW', '2026-11-26', '2026-11-26');
+  assert.ok(u4.food.prk && u4.food.chk, JSON.stringify(u4.food)); assert.equal(u4.food.chk.p, 7);
+  // the account of the week has no field of the old staff check any more
+  assert.equal(C.eatAccount(d3, 'NKW', '2026-11-23', '2026-11-28').staffMiss, undefined);
+}
+console.log('core tests 1.23: all passed');

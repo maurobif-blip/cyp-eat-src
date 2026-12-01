@@ -11,24 +11,6 @@ function peopleStatus0(d, st, sv) {
   if (st === 'skip') return tag('danger', 'People not counted' + sv);
   return tag(STPILL[st], STLAB[st] + ': ' + plural(eatPlates({ data: d }), 'plate', 'plates') + sv) + (centreGroups().length ? '<span class="small muted">' + peopleLine(d) + '</span>' : '');
 }
-/* beta 1.18 (Mauro, 30/11: the kitchen staff in the taps, not in a card apart): "Kitchen staff" is one more choice of who eats; the taps
-   on it go to the staff entry of the day (one number for the whole day, all meals), saved 1.5 seconds after the last tap like the plates */
-var STAFFG = '#staff';
-function grpName(k) { return k === STAFFG ? 'Kitchen staff' : k; }
-function staffLine() { var n = S.f.staff; return '<span class="small muted">Kitchen staff today: ' + (n == null ? 'not counted yet' : n + (S.sPend ? ' · saving…' : ' · saved')) + '</span>'; }
-function staffNow(c, d) { return S.sPend && S.sPend.c === c && S.sPend.d === d ? S.sPend.n : staffOf(view(), c, d); }
-function staffChanged(inc) {
-  if (inc) S.f.hist.push({ g: STAFFG, k: inc });
-  S.sPend = { c: S.sess.centre, d: S.date, n: S.f.staff || 0 };
-  clearTimeout(S.sTimer); S.sTimer = setTimeout(function () { staffFlush(); if (S.scr === 'people') bgRender(); }, 1500);
-  var c = document.getElementById('cnt'), st = document.getElementById('pst'), sb = document.querySelector('[data-a="grp"]:checked + span .num');
-  if (c) c.textContent = curCount(); if (st) st.innerHTML = peopleStatus(); if (sb) sb.textContent = curCount();
-}
-function staffFlush() {
-  clearTimeout(S.sTimer); S.sTimer = null;
-  var p = S.sPend; if (!p || !S.sess) return; S.sPend = null;
-  if (staffOf(view(), p.c, p.d) !== p.n) queue({ kind: 'entry', e: { type: 'staff', centre: p.c, date: p.d, meal: '', data: { n: p.n }, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } });
-}
 SCREENS.people = function () {
   var db = view(), c = S.sess.centre, n = curCount(), gs = centreGroups(), st = curState();
   var all = countMeals().map(function (m) {
@@ -37,15 +19,13 @@ SCREENS.people = function () {
   }).join('') + fixedMeals().map(function (m) { var pf = planOrFixed(db, c, S.date, m); return linkRow('', m, pf[0] + (pf[1] ? ' plates in the plan of the week' : ' plates every day') + ' · not counted' + (m === 'Dinner' && eatDinLeft(db, c) ? ' · eats the leftovers of lunch' : '') + ' · change it in the plan', 'data-a="planGo"'); }).join('') +
     othersOf(db, c, S.date).map(function (x) { return linkRow('', 'For ' + esc(x.name), x.n + ' plates in the plan of the week · cooked here, not counted', 'data-a="planGo"'); }).join('') +
     (fixedMeals().length ? linkRow('clip', 'Other places cooked for here', 'Chinika, Ukubalula: write them in the plan of the week', 'data-a="planGo"') : '');
-  var stf = S.f.grp === STAFFG;
   /* beta 1.21 (Mauro, 1/12: "lo staff lo contiamo direttamente nei pasti come tutti"): no choice for the kitchen staff, they are one tap each */
-  stf = false;
-  var grp = !gs.length ? '' : choice('', [''].concat(gs).map(function (k) { return { l: esc(k === STAFFG ? 'Kitchen staff' : (k || centreName(c))) + ' <b class="num">' + (k === STAFFG ? (S.f.staff || 0) : k ? (S.f.g[k] || 0) : S.f.n) + '</b>', on: (S.f.grp || '') === k, at: 'data-a="grp" data-g="' + esc(k) + '"' }; }), { aria: 'Who eats', name: 'grp' }) +
+  var grp = !gs.length ? '' : choice('', [''].concat(gs).map(function (k) { return { l: esc(k || centreName(c)) + ' <b class="num">' + (k ? (S.f.g[k] || 0) : S.f.n) + '</b>', on: (S.f.grp || '') === k, at: 'data-a="grp" data-g="' + esc(k) + '"' }; }), { aria: 'Who eats', name: 'grp' }) +
     '';
   var pks = dayProteins(), pk = curProtein();
-  var prot = pks.length > 1 && !stf ? choice('Protein of the portions you count now', pks.map(function (id) { return { l: esc(protName(db, id)) + ' <b class="num" data-pfn="' + id + '">' + ((S.f.pf || {})[id] || 0) + '</b>', on: id === pk, at: 'data-a="prot" data-id="' + id + '"' }; }), { name: 'prot' }) + small('Out of one protein? Switch here and go on counting: each portion counts for the protein chosen.') : '';
+  var prot = pks.length > 1 ? choice('Protein of the portions you count now', pks.map(function (id) { return { l: esc(protName(db, id)) + ' <b class="num" data-pfn="' + id + '">' + ((S.f.pf || {})[id] || 0) + '</b>', on: id === pk, at: 'data-a="prot" data-id="' + id + '"' }; }), { name: 'prot' }) + small('Out of one protein? Switch here and go on counting: each portion counts for the protein chosen.') : '';
   return dayBar() + mealSeg() + grp + prot +
-    '<div class="tapbox"><button class="tap s-' + st + '" data-a="tap" aria-label="Add one ' + (stf ? 'person of the kitchen staff' : 'plate' + (S.f.grp ? ' for ' + esc(S.f.grp) : '')) + (pk && pks.length > 1 && !stf ? ', ' + esc(protName(db, pk).toLowerCase()) : '') + '"><span class="num big" id="cnt">' + n + '</span><span class="heading-2">' + (S.f.grp ? esc(grpName(S.f.grp)) + ': +1' : (pk && pks.length > 1 ? esc(protName(db, pk)) + ': +1' : 'Tap: +1')) + '</span></button></div>' +
+    '<div class="tapbox"><button class="tap s-' + st + '" data-a="tap" aria-label="Add one ' + 'plate' + (S.f.grp ? ' for ' + esc(S.f.grp) : '') + (pk && pks.length > 1 ? ', ' + esc(protName(db, pk).toLowerCase()) : '') + '"><span class="num big" id="cnt">' + n + '</span><span class="heading-2">' + (S.f.grp ? esc(S.f.grp) + ': +1' : (pk && pks.length > 1 ? esc(protName(db, pk)) + ': +1' : 'Tap: +1')) + '</span></button></div>' +
     (countMeals().length < 2 ? '<p class="heading-3 center">' + S.meal + ' · ' + esc(centreName(c)) + '</p>' : '') +
     '<div class="pst" id="pst" aria-live="polite">' + peopleStatus() + '</div>' +
     '<div class="three">' + btn('+5', 'data-a="add" data-n="5"') + btn('+10', 'data-a="add" data-n="10"') + btn('Other', 'data-a="adding"') + '</div>' +
@@ -54,7 +34,7 @@ SCREENS.people = function () {
     (st === 'skip' ? banner('danger', 'The people were not counted for ' + S.meal.toLowerCase() + ' on ' + dayName(S.date) + '. A tap on the big button opens the count again.') : '') +
     (st === 'skip' ? '' : st === 'done' ? banner('ok', S.meal + ' is finished: ' + peopleLine(pData()) + '. A new tap opens the count again.') + (eatLeft(db, c) ? btn('Next: leftovers', 'data-a="go" data-to="after"', 'primary block') : '')
       : btn('Finish ' + S.meal.toLowerCase(), 'data-a="finish"', 'primary block', 'check')) +
-    (S.f.typing ? card(field(stf ? 'Kitchen staff who ate today, in all' : 'Number of plates in all' + (S.f.grp ? ' for ' + esc(S.f.grp) : ''), 'tn', '<input id="tn" class="cyp-input num" type="number" inputmode="numeric" min="0" value="' + n + '" data-f="tn" data-focus>') + btn('OK', 'data-a="typeOk"')) : btn('Type the number in all', 'data-a="typing"')) +
+    (S.f.typing ? card(field('Number of plates in all' + (S.f.grp ? ' for ' + esc(S.f.grp) : ''), 'tn', '<input id="tn" class="cyp-input num" type="number" inputmode="numeric" min="0" value="' + n + '" data-f="tn" data-focus>') + btn('OK', 'data-a="typeOk"')) : btn('Type the number in all', 'data-a="typing"')) +
     '<p class="small muted center">Every change is saved by itself. Press Finish when the meal is over.</p>' +
     h2('All meals, ' + dayName(S.date)) + list(all) +
     /* at the bottom, in red: the meal was served but nobody counted */

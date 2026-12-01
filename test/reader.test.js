@@ -1,0 +1,57 @@
+// beta 1.23 (review 1/12/2026): the rules of the photo reader on the Google side, run in node with the built Code.gs and fake Google
+// services. Run after build/build.py: node test/reader.test.js
+const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
+const code = fs.readFileSync(path.join(__dirname, '..', 'site', 'Code.gs'), 'utf8');
+const props = { geminiKey: 'TESTKEY' }, calls = [];
+let answers = [];
+const g = {
+  PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null) }) },
+  UrlFetchApp: { fetch: (url, o) => { calls.push({ url, body: JSON.parse(o.payload) }); const a = answers.shift(); return { getResponseCode: () => a.code, getContentText: () => a.text }; } },
+  Utilities: {}, DriveApp: {}, SpreadsheetApp: {}, LockService: {}, ScriptApp: {}, CacheService: {}, Logger: { log: () => {} }, ContentService: {}
+};
+vm.createContext(g); vm.runInContext(code, g);
+const db = g.eatNewDb();
+const note = (no, q, at) => ({ type: 'note', centre: 'LUI', date: at.slice(0, 10), meal: '', key: 'note|' + no, data: { no: String(no), q }, at });
+
+// 1. the quantity as written: a leading zero is taken as written, other digits keep the reader's quantity in the unit of the app
+assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '06', item: 'egg', quantity: 36 }, { written: '03 ', item: 'mm', quantity: 63 }], db))), { egg: 6, mm: 3 });
+assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '30', item: 'egg', quantity: 1 }], db))), { egg: 1 });   // "30 EGGS": one tray
+assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '180', item: 'egg', quantity: 6 }, { item: 'chk', quantity: 2 }], db))), { egg: 6, chk: 2 });
+
+// 2. the booklets: the last number and the food of each, from the notes saved before the time, without the note itself
+db.entries = [note(28314, { mm: 10 }, '2026-11-20T08:00:00Z'), note(28316, { mm: 2 }, '2026-11-26T08:00:00Z'), note(28317, { mm: 3 }, '2026-11-27T08:00:00Z'),
+  note(29710, { chk: 32 }, '2026-11-27T09:00:00Z'), note(29711, { egg: 20, chk: 4 }, '2026-11-27T10:00:00Z')];
+assert.deepEqual(Array.from(g.booklets_(db, '2026-11-27T12:00:00Z', '28317')), ['29711 (Chicken, Eggs)', '28316 (Mealie meal)']);
+assert.deepEqual(Array.from(g.booklets_(db, '2026-11-26T12:00:00Z', '')), ['28316 (Mealie meal)']);
+
+// 3. a one-food booklet corrects another food read on its notes, and says so; a mixed booklet or a new number does not
+let n = g.bookletFood_({ no: '28318', q: { prk: 3 }, remark: '' }, db, '', '');
+assert.deepEqual(JSON.parse(JSON.stringify(n.q)), { mm: 3 }); assert.ok(/Read as Pork; this booklet carries only Mealie meal/.test(n.remark), n.remark);
+n = g.bookletFood_({ no: '29712', q: { prk: 3 }, remark: '' }, db, '', ''); assert.deepEqual(JSON.parse(JSON.stringify(n.q)), { prk: 3 });   // fewer than 3 notes, mixed
+n = g.bookletFood_({ no: '40001', q: { prk: 3 }, remark: '' }, db, '', ''); assert.deepEqual(JSON.parse(JSON.stringify(n.q)), { prk: 3 });
+
+// 4. one call to Gemini: a busy model is skipped, the answer is the JSON of the text parts (thoughts left out)
+const ok = (obj) => ({ code: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '```json\n' + JSON.stringify(obj) + '\n```' }] } }] }) });
+answers = [{ code: 503, text: 'high demand' }, ok({ a: 1 })];
+let r = g.gemini_('read', 'QUJD', { models: ['m1', 'm2'] });
+assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.model, 'm2'); assert.deepEqual(JSON.parse(JSON.stringify(r.json)), { a: 1 });
+assert.ok(/models\/m1:generateContent/.test(calls[0].url) && /models\/m2:generateContent/.test(calls[1].url));
+assert.equal(calls[1].body.generationConfig.mediaResolution, undefined);
+answers = [{ code: 503, text: 'busy' }, { code: 503, text: 'busy' }];
+assert.equal(g.gemini_('read', 'QUJD', { models: ['m1', 'm2'] }).error, 'reader_busy');
+answers = [{ code: 403, text: 'API key not valid' }];
+assert.equal(g.gemini_('read', 'QUJD', { models: ['m1', 'm2'] }).error, 'reader_key');
+answers = [{ code: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: 'no json here' }] } }] }) }];
+assert.equal(g.gemini_('read', 'QUJD', { models: ['m1'] }).detail, 'not json');
+
+// 5. the script property geminiModel is tried first by the reader of the notes too
+props.geminiModel = 'gemini-x'; assert.deepEqual(Array.from(g.readCfg_().models), ['gemini-x', 'gemini-flash-lite-latest', 'gemini-flash-latest']);
+delete props.geminiModel; assert.deepEqual(Array.from(g.readCfg_().models), ['gemini-flash-lite-latest', 'gemini-flash-latest']);
+
+// 6. a reading of a note through readCall_: the prompt carries the booklets, the food of a one-food booklet is corrected
+calls.length = 0;
+answers = [ok({ notes: [{ note_number: '28318', place: 'Luigi', date: '2026-11-30', items: [{ written: '03', item: 'prk', quantity: 63 }] }] })];
+r = g.readCall_('QUJD', db, g.READ_FAST, '', '');
+assert.ok(r.ok, JSON.stringify(r)); assert.deepEqual(JSON.parse(JSON.stringify(r.notes[0].q)), { mm: 3 });
+assert.ok(calls[0].body.contents[0].parts[0].text.indexOf('28317 (Mealie meal)') >= 0);
+console.log('reader tests 1.23: all passed');

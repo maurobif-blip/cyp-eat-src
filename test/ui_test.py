@@ -502,7 +502,13 @@ with sync_playwright() as pw:
     p.evaluate("queue({ kind: 'entry', e: { type: 'endweek', centre: 'MIN', date: '2026-11-15', meal: '', data: { q: { mm: 4, chk: 4 } }, by: '', byName: 'Overview', at: nowIso() } }); render()"); p.wait_for_timeout(900)
     ck = p.inner_text('[data-check="MIN"]'); print('CHECK MIN:', ck.replace('\n', ' | '))
     assert 'from the count of Sun 15 Nov' in ck and 'Start 4 + delivered 48 − cooked 21.91 = expected 30.09 · counted 24' in ck and '6.09 chickens short' in ck and '12 kg more' in ck and 'Daily food counted on 1 of 4 days' in ck and 'shows as short' in ck and p.locator('[data-check="MIN"] .cyp-tag--danger').count() == 0, ck
-    t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[:300]; mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
+    t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[t.find('Canteens this week'):][:1500]
+    # beta 1.23 (review 1/12): the tile counts only the days that are over or complete: never more counted days than open days
+    import re as _re; tl = p.locator('.cyp-stat').first.inner_text(); m_ = _re.search(r'(\d+) of (\d+) open days? counted', tl); assert m_ and int(m_.group(1)) <= int(m_.group(2)), tl
+    assert p.evaluate("JSON.stringify(doneDays({ days: [{ date: '2026-11-18', st: 'part', eaten: 90, plan: 100 }, { date: '2026-11-19', st: 'today', eaten: 50, plan: 120 }] }, '2026-11-19'))") == '{"open":1,"days":1,"eaten":90,"plan":100,"eatenPl":90}'
+    assert p.evaluate("doneDays({ days: [{ date: '2026-11-19', st: 'done', eaten: 50, plan: 120 }] }, '2026-11-19').days") == 1
+    assert 'The 4 weeks up to Thu 19 Nov (a day counts once it is over or complete)' in t, t[t.find('What the counts say'):][:900]
+    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
     tapt(p, 'Close Minsundu', exact=False); p.wait_for_timeout(200); assert p.locator('#ovsel').count() == 0
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
