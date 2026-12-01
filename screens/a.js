@@ -33,7 +33,7 @@ function staffOf(db, c, d) { var e = eatGet(db, 'staff', c, d, ''); return e ? e
 /* who ate the food taken out on a day, in words: counted, from the plan, cooked for other places, kitchen staff */
 function ateWords(db, c, d, u) {
   var fx = 0, parts = [], cm = eatCentre(db, c), ms = cm ? cm.meals : [];
-  ms.forEach(function (m) { if (eatFixed(db, c, m) != null) { var pf = planOrFixed(db, c, d, m); if (pf[0]) { fx += pf[0]; parts.push(pf[0] + ' ' + (m === 'Dinner' ? 'dinner (sapa)' : m.toLowerCase()) + (pf[1] ? ' in the plan' : '')); } } });
+  ms.forEach(function (m) { if (eatFixed(db, c, m) != null) { var pf = planOrFixed(db, c, d, m); if (pf[0]) { fx += pf[0]; parts.push(pf[0] + ' ' + (m === 'Dinner' ? 'dinner (sapa)' : m.toLowerCase()) + (pf[1] ? ' in the menu of the week' : '')); } } });
   if (u.plates - fx > 0) parts.unshift((u.plates - fx) + ' counted');
   if (u.cooked) parts.push(u.cooked + ' for ' + othersWords(db, c, d));
   if (u.staff) parts.push(u.staff + ' kitchen staff');
@@ -116,7 +116,7 @@ function topBar() {
     '<button class="cyp-appbar__action" data-a="comment" aria-label="Comment">' + ic('msg') + '</button>' +
     /* beta 1.7 (comment of 26/11 from the overview): back to the page with the three accesses, top right; the More page is gone */
     '<button class="cyp-appbar__action" data-a="switchAsk" aria-label="Change access: back to the first page">' + ic('logout') + '</button>' +
-    (S.cfg ? '<span class="cyp-appbar__sync" role="status">' + ic(st[0]) + '<span class="synct">' + st[1] + '</span></span>' : '') + '</div>' + (WIDE.matches && hasNav() ? navBar(true) : '') + (S.scr === 'overview' && S.ovOn ? chapterNav() : '') +
+    (S.cfg ? '<span class="cyp-appbar__sync" role="status">' + ic(st[0]) + '<span class="synct">' + st[1] + '</span></span>' : '') + '</div>' + (WIDE.matches && hasNav() ? navBar(true) : '') + '' +
     (S.cfg && !S.online ? banner('warn', 'No internet. Saved on this ' + deviceWord() + '. It will send by itself.' + (S.queue.length ? ' ' + S.queue.length + ' to send.' : '')) : '') + '</header>';
 }
 function centreName(id) { var c = eatCentre(view(), id); return c ? shown(c.name) : id; }
@@ -127,10 +127,11 @@ function fixedMeals() { return centreMeals().filter(function (m) { return countM
 /* the main pages, then More: the tools that are not a page (Comment, Change, Sign out) */
 function navItems() {
   var m = S.sess.mode;
-  return (m === 'admin' ? [['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [['deliver', 'Deliveries', 'truck']] : [['people', 'People', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
+  return (m === 'admin' ? [['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [] : [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
 }
-function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin') return s === 'settings' ? s : 'overview'; if (m === 'delivery') return 'deliver'; return NAV[s]; }
+function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin') return s === 'settings' ? s : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
 function navBar(wide) {
+  if (!navItems().length) return '';
   var on = navOn(), links = navItems().map(function (x) { return '<a href="#" class="navi' + (wide ? ' label-caps' : '') + '" data-a="go" data-to="' + x[0] + '"' + (x[0] === on ? ' aria-current="page"' : '') + '>' + (wide ? '' : ic(x[2])) + x[1] + '</a>'; }).join('');
   return wide ? '<nav class="cyp-nav" aria-label="Main">' + links + '</nav>' : '<nav class="cyp-tabbar cyp-tabbar--fixed" aria-label="Main">' + links + '</nav>';
 }
@@ -162,4 +163,58 @@ function render() {
   if (S.keepScroll || same) window.scrollTo(0, y); else window.scrollTo(0, 0);
   /* numbers count once, when their page or chapter comes in */
   if (fresh || S.anim) countUp(app); S.anim = '';
+  S.keepScroll = false; S.shown = scr; S.waiting = false;
+  if (S.sess && !app.querySelector('main .bk, main [data-a="ovBack"]') && backTarget()) app.querySelector('main').insertAdjacentHTML('afterbegin', '<button class="cyp-btn start bk" data-a="histBack">' + ic('back') + 'Back</button>');
+  if (!S.modal) { var af = app.querySelector('[data-focus]'); if (af) { try { af.focus({ preventScroll: true }); } catch (e) {} } }
+}
+/* new data from the database: do not redraw under someone who is typing */
+function bgRender() {
+  var ae = document.activeElement;
+  if (S.modal || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
+  render();
+}
+/* the comment and PIN windows live outside the page, so the page under them never moves */
+function drawModal() {
+  var box = document.getElementById('modal'), had = box.innerHTML !== '';
+  box.innerHTML = S.modal ? S.modal() : '';
+  document.body.style.overflow = S.modal ? 'hidden' : '';
+  if (S.modal && !had) { var af = box.querySelector('[data-focus]'); if (af) { try { af.focus({ preventScroll: true }); } catch (e) {} } }
+}
+function openModal(fn) { S.modal = fn; drawModal(); }
+/* the part of the screen that is really visible (the keyboard takes the rest): the window fits inside it */
+function vvSet() { var v = window.visualViewport; if (!v) return; document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px'); document.documentElement.style.setProperty('--vvt', Math.round(v.offsetTop) + 'px'); }
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', vvSet); window.visualViewport.addEventListener('scroll', vvSet); vvSet(); }
+function closeModal() { S.modal = null; drawModal(); if (S.waiting) render(); }
+var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', overview: 'overview', settings: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
+/* More remembers the page the person came from and what was written on it: a comment is about that page, and Back returns to it with nothing lost */
+function go(scr, back) { if (!back && S.sess && S.scr && S.scr !== scr) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); } catch (e) {} }
+  peopleFlush(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
+function backFromMore(msg) {
+  var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'overview' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));
+  S.scr = to; S.msg = ''; S.notice = ''; S.good = msg || '';
+  if (to === 'people' || !S.keepF) enter(to); else S.f = S.keepF;
+  S.keepF = null; render();
+}
+
+/* ---------- first steps ---------- */
+/* ---------- putting the app on the phone or computer ---------- */
+function isInstalled() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true || KV.get('installed', false); }
+function installKind() {
+  var ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  if (/Firefox/.test(ua)) return 'firefox';
+  if (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua)) return 'safari';
+  return 'chromium';
+}
+function deviceWord() { var k = installKind(); return k === 'ios' || k === 'android' ? 'phone' : 'computer'; }
+function installHow() {
+  var k = installKind();
+  if (k === 'ios') return 'In Safari: tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.';
+  if (k === 'android' && /Firefox/.test(navigator.userAgent || '')) return 'In Firefox: tap the three dots, then <strong>Add app to Home screen</strong> (or <strong>Install</strong>). Nothing on the home screen after that? In the phone <strong>Settings</strong>, open <strong>Apps</strong>, then Firefox, and allow <strong>Home screen shortcuts</strong>.';
+  if (k === 'android') return 'In Chrome: tap the three dots at the top, then <strong>Install and create shortcut</strong> (on older phones: <strong>Install app</strong> or <strong>Add to Home screen</strong>). Not in the menu? Tap <strong>Share…</strong> and look for <strong>Add to Home screen</strong>. Nothing on the home screen after that? In the phone <strong>Settings</strong>, open <strong>Apps</strong>, then Chrome, and allow <strong>Home screen shortcuts</strong>.';
+  if (k === 'firefox') return 'Firefox cannot install it. Open this page in Chrome or Edge.';
+  if (k === 'safari') return 'In Safari: <strong>File</strong>, then <strong>Add to Dock</strong>.';
+  return 'In Chrome or Edge: click the install icon at the right of the address bar, then <strong>Install</strong>.';
+}

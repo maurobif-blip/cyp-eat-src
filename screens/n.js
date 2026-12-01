@@ -9,7 +9,7 @@ function progTable(icon, name, sub, heads, rows, total) {
 }
 /* Overview as an interactive report (InteractiveReport of the design system): a cover, then one chapter on the screen at a time (Plates, Food, Store),
    the number first, charts that draw themselves once, and a centre that opens from its row with Open. */
-var OVSECS = [['plates', 'Plates'], ['food', 'Food'], ['store', 'Store']];
+var OVSECS = [['plates', 'Portions'], ['food', 'Food'], ['store', 'Store']];
 /* the plan of the week against what happened (beta 1.3): for each day, the people planned and counted at lunch, and the food planned and taken out
    of the store. Food taken out above the plan, or plates cooked for more people than came, should come back as leftovers: if not, the food went somewhere. */
 function planWeek(db, c) {
@@ -25,26 +25,27 @@ function planWeek(db, c) {
 }
 function sg(n) { return n > 0 ? '+' + fmt(n) : fmt(n); }
 function planCard(db, cs, sel, wide) {
-  if (!sel) return card(h3('Plan of the week') + small('The plan of each kitchen against what happened: food taken out of the store and people counted at lunch.') + list(cs.map(function (c) {
+  if (!sel) return card(h3('Menu of the week') + small('The menu of the week of each kitchen against what happened: food taken out of the store and people counted at lunch.') + list(cs.map(function (c) {
     var w = planWeek(db, c.id);
-    return linkRow('clip', esc(shown(c.name)), !w.has ? 'No plan saved for this week' : (w.days.length ? plural(w.over, 'food', 'foods') + ' taken out above the plan · ' + (w.fewer ? w.fewer + ' fewer people at lunch than planned' : 'lunch as planned or more') : 'Plan saved, no day of it yet'), openAt(c), w.has ? (w.over ? tag('warn', 'Check') : tag('ok', 'Plan saved')) : tag('', 'No plan'));
+    return linkRow('clip', esc(shown(c.name)), !w.has ? 'No menu of the week saved for this week' : (w.days.length ? plural(w.over, 'food', 'foods') + ' taken out above the menu of the week · ' + (w.fewer ? w.fewer + ' fewer people at lunch than planned' : 'lunch as planned or more') : 'Menu of the week saved, no day of it yet'), openAt(c), w.has ? (w.over ? tag('warn', 'Check') : tag('ok', 'Menu of the week saved')) : tag('', 'No menu of the week'));
   }).join('')), 'data-plan');
   var w = planWeek(db, sel), ppl = [], food = [];
-  if (!w.has) return card(h3('Plan of the week') + '<p class="muted">No plan saved for this week. The kitchen or the deliveries person writes it: a photo of the paper, or by hand.</p>', 'data-plan');
+  if (!w.has) return card(h3('Menu of the week') + '<p class="muted">No menu of the week saved for this week. The kitchen or the deliveries person writes it: a photo of the paper, or by hand.</p>', 'data-plan');
   var pr = [], fr = [];
   w.days.forEach(function (x) {
     var dn = dayName(x.date);
-    x.k.people.forEach(function (p) { pr.push(row('', dn + ' · ' + p.meal, 'Plan ' + (p.plan == null ? '–' : nf(p.plan)) + ' · counted: ' + (p.fixed ? 'not counted' : (p.counted == null ? 'no count' : nf(p.counted))), !p.fixed && p.plan != null && p.counted != null && p.counted !== p.plan ? tag(p.counted < p.plan ? 'warn' : '', sg(p.counted - p.plan)) : '')); });
-    for (var o2 in (x.k.day.o || {})) pr.push(row('', dn + ' · For ' + esc(o2), 'Plan ' + nf(x.k.day.o[o2]) + ' · not counted'));
-    x.k.food.forEach(function (f) { var it = eatItem(db, f.id); if (f.plan == null && f.out == null) return; fr.push(row('', dn + ' · ' + esc(it.name), 'Plan ' + (f.plan == null ? 'nothing' : fmt(f.plan) + ' ' + esc(it.unit)) + ' · taken out: ' + (!f.before ? 'no count' : (f.out == null ? 'not counted' : fmt(f.out) + ' ' + esc(it.unit))), f.diff ? tag(f.diff > 0 ? 'warn' : '', sg(f.diff)) : '')); });
+    x.k.people.forEach(function (p) { pr.push(row('', dn + ' · ' + p.meal, 'Menu of the week ' + (p.plan == null ? '–' : nf(p.plan)) + ' · counted: ' + (p.fixed ? 'not counted' : (p.counted == null ? 'no count' : nf(p.counted))), !p.fixed && p.plan != null && p.counted != null && p.counted !== p.plan ? tag(p.counted < p.plan ? 'warn' : '', sg(p.counted - p.plan)) : '')); });
+    if (x.k.portions && x.k.portions.cooked != null) pr.push(row('', dn + ' · Portions cooked', 'Menu of the week ' + nf(x.k.portions.plan) + ' · cooked ' + nf(x.k.portions.cooked) + (x.k.portions.why ? ' · why: ' + esc(x.k.portions.why) : ''), x.k.portions.cooked !== x.k.portions.plan ? tag('warn', sg(x.k.portions.cooked - x.k.portions.plan)) : tag('ok', 'As planned')));
+    for (var o2 in (x.k.day.o || {})) pr.push(row('', dn + ' · For ' + esc(o2), 'Menu of the week ' + nf(x.k.day.o[o2]) + ' · not counted'));
+    x.k.food.forEach(function (f) { var it = eatItem(db, f.id); if (f.plan == null && f.out == null) return; fr.push(row('', dn + ' · ' + esc(it.name), 'Menu of the week ' + (f.plan == null ? 'nothing' : fmt(f.plan) + ' ' + esc(it.unit)) + ' · taken out: ' + (!f.before ? 'no count' : (f.out == null ? 'not counted' : fmt(f.out) + ' ' + esc(it.unit))), f.diff ? tag(f.diff > 0 ? 'warn' : '', sg(f.diff)) : '')); });
     x.k.people.forEach(function (p) { ppl.push([dayName(x.date), p.meal, p.plan == null ? '–' : nf(p.plan), p.fixed ? 'not counted' : (p.counted == null ? 'no count' : nf(p.counted)), p.fixed || p.plan == null || p.counted == null ? '–' : sg(p.counted - p.plan)]); });
     for (var o in (x.k.day.o || {})) ppl.push([dayName(x.date), 'For ' + esc(o), nf(x.k.day.o[o]), 'not counted', '–']);
-    x.k.food.forEach(function (f) { var it = eatItem(db, f.id); food.push([dayName(x.date), esc(it.name) + ' (' + esc(it.unit) + ')', f.plan == null ? 'not in the plan' : fmt(f.plan), !f.before ? 'no count' : (f.out == null ? 'not counted' : fmt(f.out)), f.diff == null ? '–' : (f.diff > 0 ? tag('warn', sg(f.diff)) : sg(f.diff))]); });
+    x.k.food.forEach(function (f) { var it = eatItem(db, f.id); food.push([dayName(x.date), esc(it.name) + ' (' + esc(it.unit) + ')', f.plan == null ? 'not in the menu of the week' : fmt(f.plan), !f.before ? 'no count' : (f.out == null ? 'not counted' : fmt(f.out)), f.diff == null ? '–' : (f.diff > 0 ? tag('warn', sg(f.diff)) : sg(f.diff))]); });
   });
-  return card(h3('Plan of the week') + small('Lunch is counted; dinner and the other places take the number of the plan.') +
-    (ppl.length ? (wide ? table([['Day'], ['Meal'], ['Plan', 1], ['Counted', 1], ['Difference', 1]], ppl, null, { dense: true }) : list(pr.join(''))) : '<p class="muted">No day of the plan yet.</p>') +
-    h3('Food: plan and taken out') + small('Taken out: the quantities written in the morning. Above the plan, the food should come back in the leftovers.') +
-    (food.length ? (wide ? table([['Day'], ['Food'], ['Plan', 1], ['Taken out', 1], ['Difference', 1]], food, null, { dense: true }) : list(fr.join(''))) : '<p class="muted">No food in the plan or in the counts yet.</p>'), 'data-plan');
+  return card(h3('Menu of the week') + small('Lunch is counted; dinner and the other places take the number of the menu of the week.') +
+    (ppl.length ? (wide ? table([['Day'], ['Meal'], ['Menu', 1], ['Counted', 1], ['Difference', 1]], ppl, null, { dense: true }) : list(pr.join(''))) : '<p class="muted">No day of the menu of the week yet.</p>') +
+    h3('Food: menu of the week and taken out') + small('Taken out: the quantities written in the morning. Above the menu of the week, the food should come back in the leftovers.') +
+    (food.length ? (wide ? table([['Day'], ['Food'], ['Menu', 1], ['Taken out', 1], ['Difference', 1]], food, null, { dense: true }) : list(fr.join(''))) : '<p class="muted">No food in the menu of the week or in the counts yet.</p>'), 'data-plan');
 }
 /* what opens one centre: the whole row, band or table row, with chevron-right (design system of 24/11, no Open button) */
 function openAt(c) { return 'data-a="ovOpen" data-id="' + c.id + '"'; }
@@ -81,13 +82,13 @@ SCREENS.overview = function () {
   function pc(a, b) { return b ? Math.round(a / b * 100) : 0; }
   /* the main numbers first: the one of the chapter on a phone, the three on a computer */
   var tile = {
-    plates: stat('Plates', sel ? per[sel] : tot, 'this week, ' + esc(who)),
+    plates: stat('Portions', sel ? per[sel] : tot, 'this week, ' + esc(who)),
     food: stat('Food counted', sel ? stats[sel].foodDone : fd, 'of ' + plural(sel ? stats[sel].foodDays : fdays, 'day', 'days') + ', ' + esc(who)),
     store: stat('Delivery notes', mine.length, 'this week, ' + esc(who))
   };
   var tiles = '<div class="cyp-tiles">' + (wide ? tile.plates + tile.food + tile.store : tile[sec]) + '</div>', body = '';
   if (sec === 'plates') {
-    if (selC) body += placeBand(selC, pc(per[sel], tot), 'of the plates');
+    if (selC) body += placeBand(selC, pc(per[sel], tot), 'of the portions');
     /* the share of each centre in the plates of the week (DonutChart), in the fixed order and colours of the places */
     var off = 0, ring = '', leg = '', aria = [];
     cs.forEach(function (c) {
@@ -96,16 +97,16 @@ SCREENS.overview = function () {
       off = Math.round((off + sh) * 10) / 10;
       leg += '<li class="' + placeClass(c.id) + dim(c) + '"><i class="cyp-swatch"></i><span class="label-caps">' + esc(shown(c.name)) + '</span><b>' + nf(per[c.id]) + (tot ? ' · ' + Math.round(sh) + '%' : '') + '</b></li>'; aria.push(shown(c.name) + ' ' + Math.round(sh) + '%');
     });
-    body += card('<div class="cyp-donut">' + (tot ? '<svg viewBox="0 0 240 240" role="img" aria-label="Plates by centre: ' + esc(aria.join(', ')) + '">' + ring + '</svg>' : '') + '<div><h3 class="heading-2">Plates by centre</h3><ul class="cyp-legend">' + leg + '</ul></div></div>', 'data-donut');
+    body += card('<div class="cyp-donut">' + (tot ? '<svg viewBox="0 0 240 240" role="img" aria-label="Portions by centre: ' + esc(aria.join(', ')) + '">' + ring + '</svg>' : '') + '<div><h3 class="heading-2">Portions by centre</h3><ul class="cyp-legend">' + leg + '</ul></div></div>', 'data-donut');
     /* the plates of each meal: one row for each centre with Open; the meals of the centre that is open; a table on a computer */
     var prow2 = [], go2 = [], rows = '';
-    function mealTxt(x) { return (x.fixed != null ? (x.days ? Math.round(x.plates / x.days) : x.fixed) + ' a day · ' + (x.planned ? 'from the plan' : 'fixed') + ', not counted' : (x.days ? Math.round(x.plates / x.days) + ' a day · ' + x.plates + ' in ' + plural(x.days, 'day', 'days') : 'No count')) + (x.skip ? ' · not counted on ' + plural(x.skip, 'day', 'days') : ''); }
+    function mealTxt(x) { return (x.fixed != null ? (x.days ? Math.round(x.plates / x.days) : x.fixed) + ' a day · ' + (x.planned ? 'from the menu of the week' : 'fixed') + ', not counted' : (x.days ? Math.round(x.plates / x.days) + ' a day · ' + x.plates + ' in ' + plural(x.days, 'day', 'days') : 'No count')) + (x.skip ? ' · not counted on ' + plural(x.skip, 'day', 'days') : ''); }
     cs.forEach(function (c) {
       var s = stats[c.id];
-      c.meals.forEach(function (m) { var x = s.meals[m]; go2.push(openAt(c)); prow2.push([esc(shown(c.name)), m, x.days ? Math.round(x.plates / x.days) : (x.fixed != null ? x.fixed : '–'), x.fixed != null || x.days ? nf(x.plates) : '–', x.fixed != null ? (x.planned ? 'from the plan' : 'fixed') + ', not counted' : x.days + (x.skip ? ' (' + x.skip + ' not counted)' : '')]); });
+      c.meals.forEach(function (m) { var x = s.meals[m]; go2.push(openAt(c)); prow2.push([esc(shown(c.name)), m, x.days ? Math.round(x.plates / x.days) : (x.fixed != null ? x.fixed : '–'), x.fixed != null || x.days ? nf(x.plates) : '–', x.fixed != null ? (x.planned ? 'from the menu of the week' : 'fixed') + ', not counted' : x.days + (x.skip ? ' (' + x.skip + ' not counted)' : '')]); });
       /* the plates cooked here for other places, from the plans of the week (nobody counts them here) */
-      var ck = Object.keys(s.others).map(function (k) { return { name: k, n: s.others[k] }; }), ckTxt = ck.map(function (x) { return 'For ' + esc(x.name) + ': ' + x.n + ' this week · in the plan, not counted'; });
-      ck.forEach(function (x) { go2.push(openAt(c)); prow2.push([esc(shown(c.name)), 'For ' + esc(x.name), '–', nf(x.n), 'in the plan, not counted']); });
+      var ck = Object.keys(s.others).map(function (k) { return { name: k, n: s.others[k] }; }), ckTxt = ck.map(function (x) { return 'For ' + esc(x.name) + ': ' + x.n + ' this week · in the menu of the week, not counted'; });
+      ck.forEach(function (x) { go2.push(openAt(c)); prow2.push([esc(shown(c.name)), 'For ' + esc(x.name), '–', nf(x.n), 'in the menu of the week, not counted']); });
       if (!sel) rows += linkRow('', esc(shown(c.name)), c.meals.map(function (m) { return m + ': ' + mealTxt(s.meals[m]); }).concat(ckTxt).join(' · '), openAt(c));
       else if (c.id === sel) rows = c.meals.map(function (m) { return row('', m, mealTxt(s.meals[m])); }).join('') + ck.map(function (x, j) { return row('', 'For ' + esc(x.name), ckTxt[j].split(': ')[1]); }).join('');
     });
@@ -126,13 +127,13 @@ SCREENS.overview = function () {
     var sumU = 0, sumB = 0;
     cs.forEach(function (c) { var s = stats[c.id]; if (s.base[it.id]) { sumU += s.use[it.id]; sumB += s.base[it.id]; } });
     var per1 = function (v) { return v == null ? '–' : (it.use === 'kg' ? Math.round(v * 1000) : fmt(v)); }, u1 = it.use === 'kg' ? 'g' : esc(it.use);
-    var pick = selectField('Food a plate', 'ovit', db.items.map(function (x) { return [x.id, x.name]; }), it.id, 'itemSel');
-    body += wide ? card(pick + small(esc(it.name) + ': ' + u1 + ' a plate, this week. No target set.') + table([['Centre'], ['A plate (' + u1 + ')', 1], ['Plates', 1]],
+    var pick = selectField('Food a portion', 'ovit', db.items.map(function (x) { return [x.id, x.name]; }), it.id, 'itemSel');
+    body += wide ? card(pick + small(esc(it.name) + ': ' + u1 + ' a portion, this week. No target set.') + table([['Centre'], ['A portion (' + u1 + ')', 1], ['Portions', 1]],
         cs.map(function (c, i) { var s = stats[c.id]; return [esc(shown(c.name)), per1(vals[i]), s.base[it.id] ? nf(s.base[it.id]) : '–']; }),
         ['All centres', per1(sumB ? sumU / sumB : null), sumB ? nf(sumB) : '–'], { go: cs.map(function (c) { return c.id === sel ? '' : openAt(c); }) }), 'data-food')
-      : card(pick + small(esc(it.name) + ': ' + u1 + ' a plate, this week') +
-        cs.map(function (c, i) { var s = stats[c.id]; return prowCount(placeClass(c.id) + dim(c), 'pin', esc(shown(c.name)), vals[i] == null ? '–' : per1(vals[i]) + ' ' + u1, (s.base[it.id] ? 'a plate over ' + nf(s.base[it.id]) + ' plates' : 'no count') + ', no target set', c.id === sel ? '' : openAt(c)); }).join('') +
-        small('All centres: ' + (sumB ? per1(sumU / sumB) + ' ' + u1 + ' a plate, ' + nf(sumB) + ' plates' : 'no count')), 'data-food');
+      : card(pick + small(esc(it.name) + ': ' + u1 + ' a portion, this week') +
+        cs.map(function (c, i) { var s = stats[c.id]; return prowCount(placeClass(c.id) + dim(c), 'pin', esc(shown(c.name)), vals[i] == null ? '–' : per1(vals[i]) + ' ' + u1, (s.base[it.id] ? 'a portion over ' + nf(s.base[it.id]) + ' portions' : 'no count') + ', no target set', c.id === sel ? '' : openAt(c)); }).join('') +
+        small('All centres: ' + (sumB ? per1(sumU / sumB) + ' ' + u1 + ' a portion, ' + nf(sumB) + ' portions' : 'no count')), 'data-food');
     body += planCard(db, cs, sel, wide);
   }
   if (sec === 'store') {
@@ -173,9 +174,9 @@ function checkCard(db, c, wide) {
     else if (x.diff < 0) { pill = tag(sure ? 'danger' : 'warn', esc(qtyUnit(-x.diff, it.unit)) + (sure ? ' missing' : ' short')); miss++; }
     else pill = tag('', esc(qtyUnit(x.diff, it.unit)) + ' more');
     if (x.expected == null) why = x.start == null ? 'there is no count before this week' : (it.unit !== it.use && !it.per ? 'set how much is in one ' + unitOne(it.unit) + ' (Settings, Food and units)' : 'a daily count is not complete');
-    var sum = 'Start ' + (x.start == null ? '?' : fmt(x.start)) + ' + delivered ' + fmt(x.inn) + ' − cooked ' + fmt(x.used) + ' = expected <strong>' + (x.expected == null ? '?' : fmt(x.expected)) + '</strong>' + (x.counted === undefined ? '' : (x.counted === null ? ' · not counted at the end' : ' · counted <strong>' + fmt(x.counted) + '</strong>'));
+    var sum = 'Start ' + (x.start == null ? '?' : fmt(x.start)) + ' + delivered ' + fmt(x.inn) + ' − cooked ' + fmt(x.used) + ' = expected <strong>' + (x.expected == null ? '?' : fmt(x.expected)) + '</strong>' + (x.counted === undefined ? '' : (x.counted === null ? ' · not counted at the end' : ' · counted <strong>' + (x.about ? 'about ' : '') + fmt(x.counted) + '</strong>'));
     rows += row('', esc(it.name) + ' (' + esc(it.unit) + ')', sum + (why ? ' · Expected not known: ' + why + '.' : ''), '', pill);
-    trs.push([esc(it.name), esc(it.unit), x.start == null ? '?' : fmt(x.start), fmt(x.inn), fmt(x.used), x.expected == null ? '?' : fmt(x.expected), x.counted === undefined ? 'Not yet' : (x.counted === null ? 'Not counted' : fmt(x.counted)), (x.diff == null ? '' : fmt(x.diff) + ' ') + pill + (why ? '<br>Expected not known: ' + why + '.' : '')]);
+    trs.push([esc(it.name), esc(it.unit), x.start == null ? '?' : fmt(x.start), fmt(x.inn), fmt(x.used), x.expected == null ? '?' : fmt(x.expected), x.counted === undefined ? 'Not yet' : (x.counted === null ? 'Not counted' : (x.about ? 'about ' : '') + fmt(x.counted)), (x.diff == null ? '' : fmt(x.diff) + ' ') + pill + (why ? '<br>Expected not known: ' + why + '.' : '')]);
   });
   var head = small((w.startCounted ? 'Start: counted ' + dayName(w.startDate) : (w.startDate ? 'Start: the stock on Monday morning, from the count of ' + dayName(w.startDate) : 'Start: no count before this week')) + '. ' +
     (w.endDate ? 'End: counted ' + dayName(w.endDate) : 'End: not counted yet') + '. Daily food counted on ' + w.daysFood + ' of ' + plural(w.days, 'day', 'days') + (w.daysSkipped ? ' (' + w.daysSkipped + ' marked not counted)' : '') + '.');
@@ -186,7 +187,7 @@ function checkCard(db, c, wide) {
 /* settings: the counts of one day at one centre are taken out (a day counted to try the app, or counted on the wrong day).
    What is saved on that day is shown first; the overview ticks what goes and confirms in a window. The delivery notes are never touched. */
 var RMG = [
-  ['people', 'Plates', ['people', 'staff'], 'people'],
+  ['people', 'Portions', ['people', 'staff'], 'people'],
   ['menu', 'Menu', ['dmenu', 'menu'], 'food'],
   ['before', 'Quantities', ['dbefore', 'before'], 'scale'],
   ['after', 'Leftovers', ['dafter', 'after'], 'box'],
@@ -199,7 +200,7 @@ function rmFound(db, c, d) {
 }
 function rmLine(g) {
   var by = []; g.es.forEach(function (e) { if (e.byName && by.indexOf(e.byName) < 0) by.push(e.byName); });
-  var w = g.id === 'people' ? g.es.map(function (e) { return e.meal + ': ' + (e.data.skip ? 'not counted' : plural(eatPlates(e), 'plate', 'plates')); }).join(', ') : '';
+  var w = g.id === 'people' ? g.es.map(function (e) { return e.meal + ': ' + (e.data.skip ? 'not counted' : plural(eatPlates(e), 'portion', 'portions')); }).join(', ') : '';
   return esc(w + (w && by.length ? ' · ' : '') + (by.length ? 'Saved by ' + listWords(by) : ''));
 }
 function rmPicked(db) { return rmFound(db, S.f.rc, S.f.rd).filter(function (g) { return rmOn(g.id); }); }
@@ -226,7 +227,7 @@ function rmModal() {
 /* settings: a menu of sections; each section opens on its own (comment of 20/11: too much on one page) */
 var SETSECS = [
   ['users', 'Users', 'Names of the people who count, and their role'],
-  ['centres', 'Centres and meals', 'Lunch and dinner of each centre, fixed plates, leftovers, groups'],
+  ['centres', 'Centres and meals', 'Lunch and dinner of each centre, fixed portions, leftovers, groups'],
   ['food', 'Food and units', 'Kg in a bag, eggs in a tray'],
   ['places', 'Places that receive deliveries', 'Where the delivery notes go'],
   ['pins', 'PINs and link', 'The three PINs, the link for the people who count'],
@@ -260,22 +261,22 @@ SCREENS.settings = function () {
           choice('', EAT_MEALS_ON.map(function (m) { return { l: m, on: c.meals.indexOf(m) >= 0, at: 'data-a="cmeal" data-id="' + c.id + '" data-m="' + m + '"' }; }), { many: true, aria: 'Meals at ' + shown(c.name) }) +
           c.meals.filter(function (m) { return EAT_MEALS_ON.indexOf(m) >= 0; }).map(function (m) {
             var k = 'fx_' + c.id + '_' + m, fx = c.fixed && c.fixed[m] ? c.fixed[m] : '', val = S.f[k] != null ? S.f[k] : fx;
-            return '<div class="cyp-field"><label for="' + k + '">' + m + ': ' + (fx ? 'always ' + fx + ' plates, not counted' : 'counted by tapping') + '</label><div class="inl"><input id="' + k + '" class="cyp-input num" type="text" inputmode="numeric" aria-label="' + m + ' at ' + esc(shown(c.name)) + ': fixed number of plates, empty when counted" data-f="' + k + '" value="' + esc(String(val)) + '">' + btn('Save', 'data-a="fixSave" data-id="' + c.id + '" data-m="' + m + '"') + '</div></div>';
+            return '<div class="cyp-field"><label for="' + k + '">' + m + ': ' + (fx ? 'always ' + fx + ' portions, not counted' : 'counted by tapping') + '</label><div class="inl"><input id="' + k + '" class="cyp-input num" type="text" inputmode="numeric" aria-label="' + m + ' at ' + esc(shown(c.name)) + ': fixed number of portions, empty when counted" data-f="' + k + '" value="' + esc(String(val)) + '">' + btn('Save', 'data-a="fixSave" data-id="' + c.id + '" data-m="' + m + '"') + '</div></div>';
           }).join('') +
-          small('A number: the meal always has that many plates and nobody counts it. Empty: counted by tapping.') +
+          small('A number: the meal always has that many portions and nobody counts it. Empty: counted by tapping.') +
           choice('', [{ l: 'Leftovers at the end of the day: ' + (c.left ? 'counted' : 'not counted'), on: !!c.left, at: 'data-a="cleft" data-id="' + c.id + '"' }], { many: true, aria: 'Leftovers' }) +
           (c.meals.indexOf('Dinner') >= 0 ? choice('', [{ l: 'Dinner is cooked with the leftovers of lunch', on: eatDinLeft(db, c.id), at: 'data-a="cdinleft" data-id="' + c.id + '"' }], { many: true, aria: 'Dinner at ' + shown(c.name) }) +
-            small('Then the leftovers are written after lunch, and the dinner plates are not in the food a plate.') : '') +
+            small('Then the leftovers are written after lunch, and the dinner portions are not in the food a portion.') : '') +
           ((c.groups || []).length ? small('Also eat here (counted apart):') + list(c.groups.map(function (g) { return row('', esc(g), '', '<button class="cyp-btn cyp-btn--danger" data-a="grpOff" data-id="' + c.id + '" data-g="' + esc(g) + '" aria-label="Remove ' + esc(g) + '">Remove</button>'); }).join('')) : small('Also eat here (counted apart): nobody')) +
           '<div class="cyp-field"><label for="grp_' + c.id + '">A group that eats at ' + esc(shown(c.name)) + '</label><div class="inl"><input id="grp_' + c.id + '" class="cyp-input" type="text" data-f="grp_' + c.id + '" value="' + esc(S.f['grp_' + c.id] || '') + '">' + btn('Add', 'data-a="grpAdd" data-id="' + c.id + '"') + '</div></div>');
       }).join('');
     },
     food: function () {
-      return card(h3('How each food is counted in the store') + small('In its own unit (kg, chicken, egg), or by the bag, tray, can, pack or piece. For those, write how much is in one. Leftovers are written in portions: empty = the size of a portion comes from the plan of the week (a chicken: 10 portions).') + db.items.map(function (it) {
+      return card(h3('How each food is counted in the store') + small('In its own unit (kg, chicken, egg), or by the bag, tray, can, pack or piece. For those, write how much is in one. Leftovers are written in portions: empty = the size of a portion comes from the menu of the week (a chicken: 10 portions).') + db.items.map(function (it) {
         var un = S.f['un_' + it.id] || it.unit, pack = un !== it.use, per = S.f['pe_' + it.id] != null ? S.f['pe_' + it.id] : (it.unit === un && it.per ? it.per : '');
         return '<div class="qrow rowform">' + field(esc(it.name) + ': counted in', 'un_' + it.id, '<select id="un_' + it.id + '" class="cyp-input" data-a-change="unitSel" data-id="' + it.id + '">' + [it.use].concat(EAT_PACKS.filter(function (u) { return u !== it.use && (u !== 'pieces' || it.use === 'kg'); })).map(function (u) { return '<option value="' + u + '"' + (u === un ? ' selected' : '') + '>' + esc(unitOne(u)) + '</option>'; }).join('') + '</select>') +
           (pack ? field('1 ' + esc(unitOne(un)) + ' = (' + esc(it.use) + ')', 'pe_' + it.id, '<input id="pe_' + it.id + '" class="cyp-input num" type="text" inputmode="decimal" value="' + esc(String(per)) + '" data-f="pe_' + it.id + '">') : '') +
-          field('1 portion = (' + esc(it.use) + ')', 'po_' + it.id, '<input id="po_' + it.id + '" class="cyp-input num" type="text" inputmode="decimal" placeholder="' + (it.id === 'chk' ? '0.1' : 'from the plan') + '" value="' + esc(String(S.f['po_' + it.id] != null ? S.f['po_' + it.id] : (it.portion > 0 ? it.portion : ''))) + '" data-f="po_' + it.id + '">') + '</div>';
+          field('1 portion = (' + esc(it.use) + ')', 'po_' + it.id, '<input id="po_' + it.id + '" class="cyp-input num" type="text" inputmode="decimal" placeholder="' + (it.id === 'chk' ? '0.1' : 'from the menu of the week') + '" value="' + esc(String(S.f['po_' + it.id] != null ? S.f['po_' + it.id] : (it.portion > 0 ? it.portion : ''))) + '" data-f="po_' + it.id + '">') + '</div>';
       }).join('') + btn('Save the units', 'data-a="saveUnits"', 'primary block'));
     },
     places: function () { return placesCard(db); },

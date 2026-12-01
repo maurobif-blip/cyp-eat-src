@@ -84,6 +84,7 @@ SCREENS.overview = function () {
   accs.forEach(function (a, i) { var f = fin[i]; tot.eatenDays += f.days; tot.open += f.open; tot.plan += f.plan; tot.eatenPl += f.eatenPl; tot.past += a.past; tot.done += a.done; tot.miss += a.missing.length; tot.unacc += a.unacc; a.missing.forEach(function (m) { tot.missP += m.portions || 0; }); tot.notes += a.notes; if (a.fridge) tot.fridges = (tot.fridges || 0) + 1; });
   var notes = eatNotes(db, mon, eatAddDays(mon, 6)), gaps = eatNoteGaps(db);
   var out = title('Overview') + weekBar();
+  inboxLoad(); if (inboxCount()) out += '<div data-inboxline>' + banner('', plural(inboxCount(), 'photo', 'photos') + ' of delivery notes to check.', 'status', btn('Open', 'data-a="go" data-to="deliveries"')) + '</div>';
   /* the four numbers of the week */
   out += '<div class="cyp-tiles ovtiles">' +
     /* beta 1.20 (Mauro, 30/11: a total of portions says nothing while days are not counted): the portions eaten against the menu of the
@@ -159,3 +160,725 @@ SCREENS.overview = function () {
   return out + '<div class="two">' + btn('Open the delivery notes', 'data-a="go" data-to="deliveries"', '', 'truck') + btn('Export all data in Excel', 'data-a="export"', '', 'down') + '</div>' +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + (S.lastSync ? ' · updated ' + new Date(S.lastSync).toTimeString().slice(0, 5) : '') + '</p>';
 };
+
+/* ===================== entering a screen: fill the form from what is saved ===================== */
+function enter(scr) {
+  if (!S.sess) return;
+  if (scr === 'plan') { planInit(); return; }
+  var db = view(), c = S.sess.centre, d = S.date, m = S.meal, e;
+  if (scr === 'people') {
+    var dr = KV.get('draft', {})[draftKey()];
+    e = eatGet(db, 'people', c, d, m);
+    if (typeof dr === 'number') dr = { n: dr };
+    var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';
+    var src = dr || (e ? e.data : { n: 0 });
+    S.f = { n: src.n || 0, g: JSON.parse(JSON.stringify(src.g || {})), grp: keepGrp, hist: [], done: !!src.done, skip: !!src.skip, pf: JSON.parse(JSON.stringify(src.pf || {})), pk: S.f && S.f.pk ? S.f.pk : '' };
+    if (dr && !samePeople(e, pData())) { S.pPend = { d: d, m: m, data: pData(), k: draftKey() }; clearTimeout(S.pTimer); S.pTimer = setTimeout(peopleFlush, 1500); }
+  }
+  if (scr === 'menu') {
+    var dm = eatDayMenu(db, c, d); S.f = { meals: JSON.parse(JSON.stringify(dm.meals)), cook: dm.cook || '' };
+    if (S.f.meals.Breakfast) S.f.meals.Breakfast.isOther = !S.f.meals.Breakfast.mm && !!S.f.meals.Breakfast.other;
+    for (var om in S.f.meals) if (om !== 'Breakfast') S.f.meals[om].isOther = !!S.f.meals[om].other;
+  }
+  if (scr === 'before' || scr === 'after') {
+    var b = eatGet(db, 'dbefore', c, d, ''), rows = eatDayRows(db, c, d), id;
+    e = eatGet(db, scr === 'before' ? 'dbefore' : 'dafter', c, d, '');
+    if (scr === 'before' && e) { for (id in e.data.q) if (id !== 'pcs' && rows.indexOf(id) < 0) rows.push(id); for (id in (e.data.nc || {})) if (id !== 'pcs' && rows.indexOf(id) < 0) rows.push(id); }
+    if (scr === 'after' && b) { rows = []; for (id in b.data.q) if (id !== 'pcs') rows.push(id); for (id in (b.data.nc || {})) if (id !== 'pcs' && rows.indexOf(id) < 0) rows.push(id); }
+    var vegs = []; var dmn = eatDayMenu(db, c, d).meals; for (var mk in dmn) if (dmn[mk].veg && vegs.indexOf(dmn[mk].veg) < 0) vegs.push(dmn[mk].veg);
+    S.f = { rows: rows, q: e ? JSON.parse(JSON.stringify(e.data.q)) : {}, nc: e ? JSON.parse(JSON.stringify(e.data.nc || {})) : {}, vegName: vegs.length ? 'Vegetables (' + vegs.join(', ').toLowerCase() + ')' : '' };
+    /* the unit of each row: as saved; at the end of the day = the unit of the morning; new rows start in the store unit (bags, trays) */
+    var su = e && e.data.u ? e.data.u : null, bu = b && b.data.u ? b.data.u : {};
+    if (scr === 'before') for (var akk in EAT_ALT) S.f['ak_' + akk] = e && e.data.ak && e.data.ak[akk] != null ? e.data.ak[akk] : lastBucketKg(db, c, akk);
+    S.f.u = {}; rows.forEach(function (id) { var it = eatItem(db, id); if (!it || (it.unit === it.use && !EAT_ALT[id])) return; S.f.u[id] = scr === 'after' ? (bu[id] || 'use') : (e ? ((su && su[id]) || 'use') : 'unit'); });
+    /* leftovers in portions: the size of one portion of each food; saved ones show again in portions */
+    if (scr === 'before') { delete S.f.q.pc; S.f.q.pc = e && e.data.pc != null ? e.data.pc : null; S.f.pcw = e && e.data.pcw ? e.data.pcw : ''; Object.keys(S.f.q).forEach(function (k) { if (k.indexOf('pp_') === 0) delete S.f.q[k]; }); if (e && e.data.pp) for (var k10 in e.data.pp) S.f.q['pp_' + k10] = e.data.pp[k10]; }
+    if (scr === 'after') { S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
+    if (false) {
+      S.f.ps = {}; rows.forEach(function (id) {
+        var size = e && e.data.ps && e.data.ps[id] > 0 ? e.data.ps[id] : eatPortionSize(db, c, d, id); if (!(size > 0)) return;
+        S.f.ps[id] = size;
+        if (e && e.data.pz && e.data.pz[id] != null) { S.f.u[id] = 'portion'; S.f.q[id] = e.data.pz[id]; }
+        else if (!e || e.data.q[id] == null) S.f.u[id] = 'portion';
+      });
+    }
+  }
+  if (scr === 'note') {
+    var nt = S.noteNo ? eatNote(db, S.noteNo) : null;
+    S.f = nt ? { orig: nt.data.no, no: nt.data.no, date: nt.date, centre: nt.centre, q: JSON.parse(JSON.stringify(nt.data.q)), nc: {}, remark: nt.data.remark || '', recv: nt.data.recv || '', days: nt.data.days || null, photo: nt.data.photo || '', parts: JSON.parse(JSON.stringify(nt.data.parts || [])) }
+      : { orig: '', no: '', date: todayStr(), centre: S.sess.mode === 'delivery' ? '' : (c || db.centres[0].id), q: {}, nc: {}, remark: '', recv: '', days: null, parts: [] };
+    /* a note read from a photo and corrected by hand starts with what the picture says */
+    if (!nt && S.notePre) { var pr = S.notePre; S.f.no = pr.no || ''; S.f.date = pr.date || todayStr(); S.f.centre = pr.centre || ''; S.f.q = JSON.parse(JSON.stringify(pr.q || {})); S.f.parts = JSON.parse(JSON.stringify(pr.parts || [])); S.f.remark = pr.remark || ''; S.f.recv = pr.recv || ''; S.f.photo = pr.photo || ''; }
+    S.notePre = null;
+  }
+  if (scr === 'startweek' || scr === 'endweek') {
+    /* the count already saved this week, else Monday (start) or today, Sunday at most (end) */
+    var sun = eatAddDays(S.week, 6), t = todayStr();
+    e = eatWeekCount(db, c, S.week, scr);
+    S.f = { kind: scr, date: e ? e.date : (scr === 'startweek' ? S.week : sameDay(db, c, S.week, sun < t ? sun : t)), q: e ? JSON.parse(JSON.stringify(e.data.q)) : {}, nc: e ? JSON.parse(JSON.stringify(e.data.nc || {})) : {} };
+    S.f.cu = {}; S.f.ab = e && e.data.ab ? JSON.parse(JSON.stringify(e.data.ab)) : {};
+    db.items.forEach(function (it) { var a = e && e.data.alt ? e.data.alt[it.id] : null; if (a) { S.f.q[it.id] = a.w || 0; S.f.q['x_' + it.id] = a.n; if (a.k) S.f['bk_' + it.id] = a.k; } if (!S.f['bk_' + it.id] && countAlt(it) && countAlt(it).ask) { var lk = lastBagKg(db, c, it.id); if (lk) S.f['bk_' + it.id] = lk; } });
+  }
+}
+function defaultMeal() {
+  var ms = countMeals(), h = new Date(Date.now() + 2 * 3600000).getUTCHours();
+  var want = h < 10 ? 'Breakfast' : (h < 16 ? 'Lunch' : 'Dinner');
+  if (ms.indexOf(want) >= 0) return want;
+  return ms.indexOf('Lunch') >= 0 ? 'Lunch' : ms[0];
+}
+function startSession() {
+  S.fullNext = true; /* a new sign in reads everything again: the overview also gets the comments */
+  S.ovOn = false; S.ovSec = 'plates'; S.ovC = ''; S.from = ''; S.keepF = null;
+  S.date = todayStr(); S.today = S.date; S.week = eatMonday(S.date); askDay(false);
+  if (S.sess.mode === 'admin') { S.scr = 'overview'; }
+  else if (S.sess.mode === 'delivery') { S.dv = { step: 'start' }; S.scr = 'snap'; }
+  else if (!S.sess.nid) S.scr = 'name';
+  else S.scr = 'centre'; /* every time the app is opened: which centre, then which day */
+  enter(S.scr); render(); sync(); outFlush(); inboxDoneFlush();
+  setTimeout(installAsk, 1500);
+}
+function signOut(msg) { S.hist = []; S.sess = null; KV.del('sess'); S.scr = 'signin'; S.pin = ''; S.msg = msg || ''; S.notice = msg || ''; render(); }
+
+/* ===================== actions ===================== */
+var A = {};
+A.setSec = function (el) { S.setSec = el.getAttribute('data-s'); S.notice = ''; S.good = ''; render(); };
+A.rmCentre = function (el) { S.f.rc = el.value; S.f.rt = {}; S.good = ''; S.keepScroll = true; render(); };
+A.rmDay = function (el) { if (eatIsDate(el.value) && el.value <= todayStr()) { S.f.rd = el.value; S.f.rt = {}; } S.good = ''; S.keepScroll = true; render(); };
+A.rmPick = function (el) { var g = el.getAttribute('data-g'); S.f.rt = S.f.rt || {}; S.f.rt[g] = !rmOn(g); S.keepScroll = true; render(); };
+A.rmAsk = function () { if (rmPicked(view()).length) openModal(rmModal); };
+A.rmDo = function () {
+  var picked = rmPicked(view()), types = []; if (!picked.length) return closeModal();
+  picked.forEach(function (g) { types = types.concat(g.types); });
+  queue({ kind: 'day_clean', centre: S.f.rc, date: S.f.rd, types: types });
+  closeModal(); S.f.rt = {}; S.notice = '';
+  S.good = 'Removed from ' + centreName(S.f.rc) + ', ' + dayName(S.f.rd) + ': ' + listWords(picked.map(function (g) { return g.name.toLowerCase(); })) + '.';
+  S.keepScroll = true; render();
+};
+
+/* ===== beta 1.15: the pictures kept on the phone =====
+   Mauro, 30/11: "the photo must be uploaded, but on an old phone with poor internet it is a problem"; the person who takes the pictures "must
+   find it very simple". A picture is never refused for lack of internet: it is kept on the phone (IndexedDB) and sent when the internet is
+   there, one at a time, tried again every 30 seconds, when the phone comes back online and when the app is opened again. The phone does not
+   wait for the reading and does not check the note: the office does (Photos to check). */
+var OUT = { list: KV.get('out', []), busy: false, mem: {}, day: KV.get('outday', { d: '', n: 0 }), lost: KV.get('outlost', 0), noKeep: false };
+function outStore(mode, fn, done) {
+  var over = false; function end(v, fail) { if (over) return; over = true; done(v, fail); }
+  try {
+    var rq0 = indexedDB.open('cyp-eat-photos', 1);
+    rq0.onupgradeneeded = function () { rq0.result.createObjectStore('p'); };
+    rq0.onerror = function () { end(null, true); };
+    rq0.onsuccess = function () {
+      var db = rq0.result;
+      try {
+        var tx = db.transaction('p', mode), rq = fn(tx.objectStore('p'));
+        tx.oncomplete = function () { end(rq && rq.result, false); try { db.close(); } catch (e) {} };
+        tx.onerror = tx.onabort = function () { end(null, true); try { db.close(); } catch (e) {} };
+      } catch (e) { end(null, true); }
+    };
+  } catch (e) { end(null, true); }
+}
+function outDraw() { if (S.sess && (S.scr === 'snap' || S.scr === 'deliver')) bgRender(); }
+/* a new picture: kept first, then sent. If the phone cannot keep it, it stays in the open app and the screen says so */
+function outAdd(data, cb) {
+  var rec = { id: uid(), at: nowIso() };
+  outStore('readwrite', function (st) { return st.put(data, rec.id); }, function (res, fail) {
+    if (fail) { OUT.mem[rec.id] = data; OUT.noKeep = true; }
+    OUT.list.push(rec); KV.set('out', OUT.list);
+    var t = todayStr(); if (OUT.day.d !== t) OUT.day = { d: t, n: 0 }; OUT.day.n++; KV.set('outday', OUT.day);
+    cb(rec); outFlush();
+  });
+}
+function outData(id, cb) { if (OUT.mem[id]) return cb(OUT.mem[id]); outStore('readonly', function (st) { return st.get(id); }, function (res) { cb(res || null); }); }
+function outDrop(id) { delete OUT.mem[id]; OUT.list = OUT.list.filter(function (x) { return x.id !== id; }); KV.set('out', OUT.list); outStore('readwrite', function (st) { return st['delete'](id); }, function () {}); }
+function outFlush() {
+  if (OUT.busy || !OUT.list.length || !S.cfg || !S.sess || S.sess.mode === 'entry') return;
+  OUT.busy = true; var rec = OUT.list[0];
+  outData(rec.id, function (data) {
+    /* the picture is not on the phone any more (it could not be kept and the app was closed): it has to be taken again */
+    if (!data) { outDrop(rec.id); OUT.lost++; KV.set('outlost', OUT.lost); OUT.busy = false; outDraw(); return outFlush(); }
+    outDraw();
+    post({ action: 'photo_put', mode: S.sess.mode, cred: S.sess.cred, id: rec.id, at: rec.at, image: data }, 180000).then(function (res) {
+      OUT.busy = false;
+      if (res && res.ok) { outDrop(rec.id); S.online = true; S.inboxAt = 0; outDraw(); return outFlush(); }
+      if (res && res.error === 'pin') return signOut('The deliveries PIN has changed. Sign in again.');
+      outDraw();
+    })['catch'](function () { OUT.busy = false; outDraw(); });
+  });
+}
+setInterval(function () { if (S.sess) { outFlush(); inboxDoneFlush(); } }, 30000);
+window.addEventListener('online', function () { outFlush(); inboxDoneFlush(); });
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.sess) { outFlush(); inboxDoneFlush(); } });
+/* the screen of the person who takes the pictures: one button, and what happened to the pictures (W3C, Making Content Usable for People with
+   Cognitive and Learning Disabilities: a short critical path, no content that is not needed, feedback, no data lost, nothing to remember) */
+function outState() {
+  var n = OUT.list.length, t = todayStr(), today = OUT.day.d === t ? OUT.day.n : 0;
+  return (today ? '<p class="snap-line"><span><strong class="num">' + today + '</strong> ' + (today === 1 ? 'picture' : 'pictures') + ' today</span></p>' : '') +
+    (n ? '<p class="snap-line snap-wait" data-out="' + n + '">' + ic(OUT.busy ? 'sync' : 'wifioff') + '<span><strong class="num">' + n + '</strong> still to send. ' + (n === 1 ? 'It goes' : 'They go') + ' by ' + (n === 1 ? 'itself' : 'themselves') + ' when there is internet.</span></p>'
+      : (today ? '<p class="snap-line snap-sent" data-out="0">' + ic('okc') + '<span>All sent</span></p>' : '')) +
+    (OUT.noKeep && n ? banner('warn', 'This phone cannot keep the pictures: leave the app open until they are sent.') : '') +
+    (OUT.lost ? banner('danger', plural(OUT.lost, 'picture was', 'pictures were') + ' not kept by this phone. Take ' + (OUT.lost === 1 ? 'it' : 'them') + ' again.', 'alert', btn('Close', 'data-a="outLostOk"')) : '');
+}
+SCREENS.snap = function () {
+  return '<div class="snap">' +
+    '<label class="cyp-btn cyp-btn--primary snap-btn' + (S.snapBusy ? ' is-busy' : '') + '" for="cam" aria-label="Take a picture of the note">' + ic(S.snapBusy ? 'sync' : 'camera') + '<span>' + (S.snapBusy ? 'Wait…' : 'Picture') + '</span></label>' +
+    (S.snapBusy ? '<p class="snap-st" role="status">Keeping the picture…</p>' : (S.snapThumb ? '<div class="snap-last" role="status" aria-label="Picture kept"><img src="' + S.snapThumb + '" alt="">' + ic('okc') + '</div>' : '')) +
+    btn('Write the note by hand', 'data-a="dvHand"', 'block snap-hand', 'pen') +
+    snapMarks() +
+    '<div class="snap-info" id="snapinfo">' + outState() + '</div>' +
+    (isStandalone() ? '' : (S.installEvt ? btn('Put CYP EAT on this phone', 'data-a="install"', 'block', 'phone') : btn('Put CYP EAT on this phone', 'data-a="installOpen"', 'block', 'phone'))) + '</div>';
+};
+A.snap = function (el) {
+  var f = el.files && el.files[0]; if (!f) return;
+  S.snapBusy = true; S.snapOk = 0; S.notice = ''; render();
+  shrinkPhoto(f, function (url) {
+    try { el.value = ''; } catch (e) {}
+    S.snapBusy = false;
+    if (!url) { S.notice = 'This picture cannot be opened. Take the picture again.'; return render(); }
+    outAdd(url.split(',')[1], function () { S.snapOk = Date.now(); S.snapThumb = url; okSignal(); render(); });
+  });
+};
+/* one symbol for each picture of today: a green tick when sent, a clock while it waits for internet (no reading needed) */
+function snapMarks() {
+  var t = todayStr(), today = OUT.day.d === t ? OUT.day.n : 0, wait = Math.min(OUT.list.length, today), sent = today - wait, h = '';
+  if (!today) return '';
+  for (var i = 0; i < Math.min(today, 24); i++) h += '<span class="snap-mark ' + (i < sent ? 'is-sent' : 'is-wait') + '">' + ic(i < sent ? 'okc' : 'clock') + '</span>';
+  return '<div class="snap-marks" aria-label="' + today + ' pictures today, ' + sent + ' sent">' + h + '</div>';
+}
+/* a short high sound and a long vibration: the picture is kept */
+function okSignal() {
+  try { if (navigator.vibrate) navigator.vibrate([90, 70, 90]); } catch (e) {}
+  try { var a = S.audio; if (!a) return; if (a.state === 'suspended') a.resume(); var o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.2, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.35); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.36); } catch (e) {}
+}
+/* the phone lets a page make a sound only after a touch: the sound is made ready at the first touch */
+document.addEventListener('pointerdown', function () { try { if (!S.audio) { var C = window.AudioContext || window.webkitAudioContext; if (C) S.audio = new C(); } else if (S.audio.state === 'suspended') S.audio.resume(); } catch (e) {} }, { passive: true });
+A.outLostOk = function () { OUT.lost = 0; KV.set('outlost', 0); render(); };
+/* ===== the photos to check: the office opens each photo, the photo reader fills the form, the person checks it with the picture and saves ===== */
+S.inboxEnd = KV.get('inboxend', []);
+function inboxOn() { return !!S.sess && S.sess.mode !== 'entry' && !!S.cfg; }
+function inboxLoad(force) {
+  if (!inboxOn() || S.inboxBusy || (!force && S.inboxAt && Date.now() - S.inboxAt < 20000)) return;
+  S.inboxBusy = true;
+  post({ action: 'inbox_list', mode: S.sess.mode, cred: S.sess.cred }, 30000).then(function (res) {
+    S.inboxBusy = false; S.inboxAt = Date.now();
+    if (!res || !res.ok) return;
+    var was = inboxLeft().length, first = !S.inbox; S.inbox = res.items || [];
+    var n = inboxLeft().length; KV.set('inboxn', n);
+    if ((first || was !== n) && (S.scr === 'overview' || S.scr === 'deliveries' || S.scr === 'deliver')) bgRender();
+  })['catch'](function () { S.inboxBusy = false; S.inboxAt = Date.now(); });
+}
+/* the photos still to check: without the ones just done, whose "done" is still on its way */
+function inboxLeft() { return (S.inbox || []).filter(function (x) { return !S.inboxEnd.some(function (d) { return d.photo === x.photo; }); }); }
+function inboxCount() { return S.inbox ? inboxLeft().length : KV.get('inboxn', 0); }
+function inboxDone(photo, discard) {
+  S.inboxEnd.push({ photo: photo, discard: !!discard }); KV.set('inboxend', S.inboxEnd); KV.set('inboxn', inboxLeft().length); inboxDoneFlush();
+}
+function inboxDoneFlush() {
+  if (!inboxOn() || S.inboxEndBusy || !S.inboxEnd.length) return;
+  S.inboxEndBusy = true; var d = S.inboxEnd[0];
+  post({ action: 'inbox_done', mode: S.sess.mode, cred: S.sess.cred, photo: d.photo, discard: d.discard }, 30000).then(function (res) {
+    S.inboxEndBusy = false; if (!res || !res.ok) return;
+    S.inbox = (S.inbox || []).filter(function (x) { return x.photo !== d.photo; });
+    S.inboxEnd = S.inboxEnd.filter(function (x) { return x.photo !== d.photo; }); KV.set('inboxend', S.inboxEnd); inboxDoneFlush();
+  })['catch'](function () { S.inboxEndBusy = false; });
+}
+function inboxCard() {
+  if (!inboxOn()) return '';
+  inboxLoad();
+  var n = inboxCount(); if (!n) return '';
+  return '<div class="cyp-card cyp-card--stack" data-inbox="' + n + '">' + h3(plural(n, 'photo', 'photos') + ' to check') +
+    '<p>Pictures of delivery notes taken on a phone. Open each one, check the numbers with the picture and save the note.</p>' +
+    btn(S.inboxOpen ? 'Opening the photo…' : 'Check the next photo', 'data-a="inboxNext"', 'primary block', 'camera') + '</div>';
+}
+var RDWHY = { no_reader: 'the photo reader is not set up', reader_busy: 'the photo reader is busy', reader_key: 'the key of the photo reader is wrong' };
+A.inboxNext = function () {
+  if (S.inboxOpen) return;
+  var it = inboxLeft()[0]; if (!it) { inboxLoad(true); return; }
+  S.inboxOpen = true; S.notice = ''; S.good = ''; S.keepScroll = true; render();
+  post({ action: 'inbox_read', mode: S.sess.mode, cred: S.sess.cred, photo: it.photo }, 120000).then(function (res) {
+    S.inboxOpen = false;
+    if (!res || !res.ok) {
+      if (res && res.error === 'nofile') { S.inbox = (S.inbox || []).filter(function (x) { return x.photo !== it.photo; }); S.inboxAt = 0; }
+      S.notice = res && res.error === 'nofile' ? 'This photo was already checked.' : 'The photo could not be opened. Try again.'; return render();
+    }
+    var reads = (res.reads || []).filter(function (r) { var hq = false; for (var k in (r.q || {})) hq = true; return r.no || r.centre || hq; });
+    var rd = S.rd = { img: 'data:image/jpeg;base64,' + res.image, data: res.image, state: reads.length ? 'read' : 'failed', why: reads.length ? '' : (RDWHY[res.why] || (res.why ? 'the photo reader gave an error' : 'the photo is not clear')),
+      reads: reads, t0: Date.now(), id: uid(), i: 0, saved: [], photo: res.photo, inbox: res.photo, at: res.at || '' };
+    S.dv = { step: 'start' }; S.dvBack = null; S.notePre = null; S.noteNo = ''; go('note'); S.f.rdId = rd.id; S.f.photo = rd.photo;
+    /* a note without a date that can be read: the day the picture was taken */
+    if (rd.at && !(reads[0] && reads[0].date)) S.f.date = eatToday(rd.at);
+    rdApply(rd);
+  })['catch'](function () { S.inboxOpen = false; S.notice = 'The photo could not be opened. Try again.'; render(); });
+};
+/* beta 1.24 (comment of Mauro, 1/12: "quando c'è una foto da fare check, ma questa è una copia, dovrebbe esserci un opzione per
+   rimuoverla in quanto già uppata"): when the number on the form is a note already saved, the form says the photo is probably a copy and
+   the button to take it off the list says so */
+function inboxDropBtn(f) {
+  var no = String(f.no || '').trim(), o = no && no !== f.orig ? eatNote(view(), no) : null;
+  return (o ? banner('warn', 'Note ' + esc(no) + ' is already saved (' + esc(centreName(o.centre)) + ', ' + dayName(o.date) + '): this photo is probably a copy.') : '') +
+    btn(f.dropAsk ? 'Press again to take this photo off the list' : (o ? 'Already saved: take this photo off the list' : 'Not needed (a copy, or not a note): take this photo off the list'), 'data-a="inboxDrop"', 'danger');
+}
+A.inboxDrop = function () {
+  var f = S.f, rd = S.rd; if (!rd || !rd.inbox || f.rdId !== rd.id) return;
+  if (!f.dropAsk) { f.dropAsk = true; S.keepScroll = true; return render(); }
+  inboxDone(rd.inbox, true); S.rd = null;
+  if (S.sess.mode === 'delivery') { S.dv = { step: 'start' }; go('deliver'); } else go('deliveries');
+  S.good = 'Photo taken off the list. It stays on Drive.'; render();
+};
+
+/* ===== beta 1.16: the language of the delivery note written by hand (Mauro, 30/11: English and Bemba, with the flag of Zambia) =====
+   Kept on the phone. The words in Bemba were written without a Bemba speaker: correct them here. */
+S.lang = KV.get('lang', 'en');
+var BEM = {
+  'Delivery notes': 'Ama delivery note',
+  'New delivery note': 'Delivery note iipya',
+  'See the photo of the note': 'Moneni icikope ca delivery note',
+  'Note number (the red number)': 'Inambala ya delivery note (inambala iyakashika)',
+  'Date on the note': 'Ubushiku pa delivery note',
+  'Who is the note for?': 'Ku ncende nshi?',
+  'Centre': 'Incende',
+  'Choose': 'Saleni',
+  'What is on the note': 'Ifyalembwa pa delivery note',
+  'A part for another place': 'Ifyakulya fimo fya ncende imbi',
+  'When the note says, for example, "02 chickens for Chinika House". The quantities above stay the whole note.': 'Ica kumwenako: "02 chickens for Chinika House". Pa muulu lembeni ubwingi bwonse ubwa delivery note.',
+  'Place': 'Incende',
+  'Food of the part': 'Ifyakulya',
+  'Quantity of the part': 'Ubwingi',
+  'Add the part': 'Lundako',
+  'Remark on the note': 'Ifyalembwa fimbi pa delivery note',
+  'For two weeks, for Chinika House…': 'Ica kumwenako: fya milungu ibili, fya Chinika House…',
+  'Received by': 'Uwapokelele',
+  'Save the note': 'Sungeni delivery note',
+  'Remove this note': 'Fumyapo delivery note',
+  'Press again to remove note ': 'Tinikeni nakabili ukufumyapo note ',
+  'Write the note number: the red number on the note.': 'Lembeni inambala ya delivery note: inambala iyakashika.',
+  'Check the date: it cannot be after today.': 'Moneni ubushiku: bufwile ukuba lelo nangu kale.',
+  'Choose who the note is for.': 'Saleni incende.',
+  'Write at least one quantity.': 'Lembeni ubwingi bwa cakulya cimo.',
+  'Press Save again to replace it.': 'Tinikeni Sungeni nakabili.',
+  ' is already saved': ' yalisungwa kale'
+};
+var BEMFOOD = { mm: 'Ubunga', chk: 'Inkoko', egg: 'Amani', fsh: 'Isabi', bea: 'Cilemba', prk: 'Inama ya nkumba', sau: 'Soseji', brd: 'Umukate' };
+function L(en) { return S.lang === 'bem' && BEM[en] ? BEM[en] : en; }
+function foodName(it) { return S.lang === 'bem' && BEMFOOD[it.id] ? BEMFOOD[it.id] + ' · ' + it.name : it.name; }
+/* the flag of Zambia: green, the orange eagle, and the red, black and orange stripes */
+function flagZM() {
+  return '<svg class="flag" viewBox="0 0 36 24" width="30" height="20" aria-hidden="true"><rect width="36" height="24" fill="#198A00"/>' +
+    '<rect x="24" y="9" width="4" height="15" fill="#DE2010"/><rect x="28" y="9" width="4" height="15" fill="#000"/><rect x="32" y="9" width="4" height="15" fill="#EF7D00"/>' +
+    '<path d="M25.5 4.2c1.6-.9 3.3-.3 4.3.6 1-.9 2.7-1.5 4.3-.6-1 .3-1.9 1-2.4 1.8l-1 .3-.9 1.6-.9-1.6-1-.3c-.5-.8-1.4-1.5-2.4-1.8z" fill="#EF7D00"/></svg>';
+}
+function langCard() {
+  return '<div class="langpick">' + choice('', [{ l: 'English', on: S.lang !== 'bem', at: 'data-a="lang" data-v="en" lang="en"' }, { l: flagZM() + 'Icibemba', on: S.lang === 'bem', at: 'data-a="lang" data-v="bem" lang="bem"' }], { name: 'lang', cols: 2, aria: 'Language' }) + '</div>';
+}
+A.lang = function (el) { S.lang = el.getAttribute('data-v') === 'bem' ? 'bem' : 'en'; KV.set('lang', S.lang); S.notice = ''; S.keepScroll = true; render(); };
+/* deliveries */
+A.photo = function (el) {
+  var f = el.files && el.files[0]; if (!f) return;
+  S.dv = { step: 'reading' }; render();
+  shrinkPhoto(f, function (url) {
+    try { el.value = ''; } catch (e) {}
+    if (!url) return dvError('Not read', 'This picture cannot be opened. Take the picture again.', false);
+    var rd = S.rd = { img: url, data: url.split(',')[1], state: navigator.onLine ? 'reading' : 'offline', t0: Date.now(), id: uid(), i: 0, saved: [] };
+    S.dv = { step: 'start' }; S.dvBack = null; S.notePre = null; S.noteNo = ''; go('note'); S.f.rdId = rd.id; render(); rdRead(rd);
+  });
+};
+function rdRead(rd) {
+  if (rd.state === 'offline') return;
+  clearInterval(S.rdTick); S.rdTick = setInterval(function () { var el = document.getElementById('rdsec'); if (el && S.rd === rd && rd.state === 'reading') el.textContent = Math.round((Date.now() - rd.t0) / 1000); else if (rd.state !== 'reading') clearInterval(S.rdTick); }, 1000);
+  post({ action: 'read', mode: S.sess.mode, cred: S.sess.cred, image: rd.data }, 90000).then(function (res) {
+    if (res && res.error === 'pin') return signOut('The deliveries PIN has changed. Sign in again.');
+    if (res && res.photo) rd.photo = res.photo;
+    var all = res && res.ok ? (res.reads || [res.read || {}]) : [];
+    rd.reads = all.filter(function (r) { var hq = false; for (var k in (r.q || {})) hq = true; return r.no || r.centre || hq; });
+    rd.state = rd.reads.length ? 'read' : 'failed';
+    rd.why = res && !res.ok ? ({ no_reader: 'the photo reader is not set up', reader_busy: 'the photo reader is busy', reader_key: 'the key of the photo reader is wrong' }[res.error] || 'the photo reader gave an error') : (rd.reads.length ? '' : 'the photo is not clear');
+    rdApply(rd);
+  }).catch(function (e) { rd.state = 'failed'; rd.why = e && e.message === 'timeout' ? 'it took more than 90 seconds' : 'no internet'; rdApply(rd); });
+}
+function rdApply(rd) {
+  /* the note was saved before the reading came back: the photo is added to it */
+  if (rd.savedNo && rd.photo) { var n = eatNote(view(), rd.savedNo); if (n && !n.data.photo) { var d = JSON.parse(JSON.stringify(n.data)); d.photo = rd.photo; queueNote(n.centre, n.date, d); } rd.savedNo = ''; }
+  var f = S.f;
+  if (S.scr === 'note' && f && f.rdId === rd.id) { if (rd.photo) f.photo = rd.photo; if (rd.reads && rd.reads[rd.i]) rdFill(f, rd.reads[rd.i]);
+    /* the form is redrawn at once, also while someone types in it: what was typed is in S.f, and the box keeps the focus */
+    var ae = document.activeElement, aid = ae && ae.id && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT') ? ae.id : ''; S.keepScroll = true; if (!S.modal) render(); if (aid) { var ne = document.getElementById(aid); if (ne) { try { ne.focus({ preventScroll: true }); } catch (x) {} } } }
+}
+/* what the photo says goes only where the form is still empty: what the person wrote stays */
+function rdFill(f, r) {
+  if (!f.no && r.no) f.no = String(r.no);
+  if (r.date && r.date <= todayStr() && (!f.date || f.date === todayStr())) f.date = r.date;
+  if (!f.centre && r.centre) f.centre = r.centre;
+  var anyq = false; for (var k in (f.q || {})) if (eatNum(f.q[k]) != null) anyq = true;
+  if (!anyq && r.q) f.q = JSON.parse(JSON.stringify(r.q));
+  if (!(f.parts || []).length && r.parts) f.parts = JSON.parse(JSON.stringify(r.parts));
+  if (!f.remark && r.remark) f.remark = r.remark;
+  if (!f.recv && r.recv) f.recv = r.recv;
+}
+function rdBox(f) {
+  var rd = S.rd; if (!rd || f.rdId !== rd.id) return '';
+  var img = '<img class="photo rdimg' + (rd.inbox ? ' rdbig' : '') + '" src="' + rd.img + '" alt="The photo of the delivery note">' + (rd.inbox && rd.at ? small('Picture taken on ' + dayName(eatToday(rd.at)) + '.') : '');
+  if (rd.state === 'reading') return img + '<p role="status" class="small">Reading the photo… <strong class="num" id="rdsec">' + Math.round((Date.now() - rd.t0) / 1000) + '</strong> s. You can write the note meanwhile.</p>';
+  if (rd.state === 'offline') return img + banner('warn', 'No internet: write the note by hand. The photo is not sent.');
+  if (rd.state === 'failed') return img + banner('warn', 'The photo could not be read (' + esc(rd.why) + '). Write the note here' + (rd.photo ? ': the photo is kept with it.' : '.'));
+  return img + banner('warn', (rd.inbox ? 'Filled in from the photo: check every number with the picture.' : 'Filled in from the photo: check every number with the paper.') + (rd.reads.length > rd.i + 1 ? ' The photo has ' + rd.reads.length + ' notes: the next one opens after you save this one.' : ''));
+}
+A.dvRetry = function () { if (S.dv && S.dv.data) dvRead(); };
+A.say = function () { try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance('The picture says: ' + S.dv.sentence + ' Is this correct?'); u.lang = 'en-GB'; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} };
+/* by hand: an empty note, or the note the picture gave, to correct. Tapping a note saved today opens it */
+A.dvHand = function () {
+  var v = S.dv, r = v && v.step === 'check' ? v.reads[v.i] : null;
+  S.dvBack = r ? v : null;
+  S.notePre = r ? { no: r.no, date: r.date, centre: r.centre, q: r.q, parts: r.parts || [], remark: r.remark || '', recv: r.recv || '', photo: v.photo || '' } : (v && v.photo && v.step !== 'saved' ? { photo: v.photo } : null);
+  S.noteNo = ''; go('note');
+};
+A.dvOpen = function (el) { S.dvBack = null; S.notePre = null; S.noteNo = el.getAttribute('data-no'); go('note'); };
+A.dvYes = function () {
+  var v = S.dv, r = v.reads[v.i];
+  queueNote(r.centre, r.date, { no: r.no, q: r.q, parts: r.parts || [], days: null, remark: r.remark || '', recv: r.recv || '', photo: v.photo || '' });
+  v.saved.push(r.no);
+  if (v.i + 1 < v.reads.length) { v.i++; v.sentence = readSentence(view(), v.reads[v.i]); window.scrollTo(0, 0); return render(); }
+  S.dv = { step: 'saved', nos: v.saved, unclear: v.unclear }; render();
+};
+
+A.go = function (el) { if (el.getAttribute('data-to') === 'plan') S.plFrom = S.scr === 'people' ? 'people' : 'week'; go(el.getAttribute('data-to')); };
+/* the plan of the week */
+function plSet(id, v) {
+  if (id === 'plr') { S.f.plr = v; return; }
+  var m = /^pl(\d)(f|p|on|ov|q|xw|xf)(.*)$/.exec(id); if (!m || !S.f.pld) return; var w = Number(m[1]), d = S.f.pld[w];
+  if (m[2] === 'f') d.food = v;
+  else if (m[2] === 'p') { d.p[m[3]] = v; plAuto(w); }
+  else if (m[2] === 'q') { d.q[m[3]] = v; d.man[m[3]] = 1; var sh = document.getElementById('plsh' + w); if (sh) sh.innerHTML = plShares(view(), w); }
+  else if (m[2] === 'xw' || m[2] === 'xf') d.x[Number(m[3])][m[2] === 'xw' ? 0 : 1] = v;
+  else { d.o[Number(m[3])][m[2] === 'on' ? 0 : 1] = v; plAuto(w); }
+}
+A.planGo = function () { var from = S.scr; go('plan'); S.plFrom = from === 'people' ? 'people' : 'week'; render(); };
+A.plCentre = function (el) { S.f.plc = el.value; plLoad(); S.keepScroll = true; render(); };
+A.plWeek = function (el) { S.f.plw = el.value; plLoad(); S.keepScroll = true; render(); };
+A.plDiff = function (el) { S.f.pld[Number(el.getAttribute('data-w'))].x.push(['', '']); S.keepScroll = true; render(); };
+A.plOther = function (el) { S.f.pld[Number(el.getAttribute('data-w'))].o.push(['', '']); S.keepScroll = true; render(); };
+A.plAddFood = function (el) {
+  if (!el.value) return; var w = Number(el.id.charAt(2)), d = S.f.pld[w], it = eatItem(view(), el.value), r = plRation(plCentre(), el.value), tot = plTotal(d);
+  d.q[el.value] = r != null && tot ? String(plRound(it, r * tot)) : ''; S.keepScroll = true; render();
+};
+A.plAgain = function () { S.f = {}; planInit(); render(); };
+A.plSave = function () {
+  var c = plCentre(), data = plData();
+  if (!c) { S.notice = 'Choose the kitchen.'; return render(); }
+  if (!data) { S.notice = 'Write at least one number of the menu of the week.'; return render(); }
+  queue({ kind: 'entry', e: { type: 'plan', centre: c, date: S.f.plw, meal: '', data: data, by: S.sess.nid || '', byName: myName() || (S.sess.mode === 'delivery' ? 'Deliveries' : 'Overview'), at: nowIso() } });
+  S.pl = { step: 'saved', c: c, w: S.f.plw }; S.notice = ''; window.scrollTo(0, 0); render();
+};
+A.planPhoto = function (el) {
+  var f = el.files && el.files[0]; if (!f) return;
+  S.pl = { step: 'reading' }; render();
+  shrinkPhoto(f, function (url) {
+    try { el.value = ''; } catch (e) {}
+    if (!url) { S.pl = { step: 'error', msg: 'This picture cannot be opened. Take the picture again.' }; return render(); }
+    S.pl = { step: 'reading', img: url, t0: Date.now() }; render(); plRead(url.split(',')[1]);
+  });
+};
+function plRead(data) {
+  var img = S.pl.img;
+  function fail(msg) { S.pl = { step: 'error', msg: msg, img: img }; render(); }
+  if (!navigator.onLine) return fail('The picture is read on the internet. Try again when there is internet, or write the menu of the week here.');
+  clearInterval(S.dvTick); S.dvTick = setInterval(function () { var el = document.getElementById('rsec'); if (el && S.pl && S.pl.t0) el.textContent = Math.round((Date.now() - S.pl.t0) / 1000); else clearInterval(S.dvTick); }, 1000);
+  post({ action: 'read', kind: 'plan', mode: S.sess.mode, cred: S.sess.cred, image: data }, 90000).then(function (res) {
+    if (!res || !res.ok) {
+      var e = res && res.error; S.f.plPhoto = res && res.photo || S.f.plPhoto;
+      if (e === 'pin') return signOut('The PIN has changed. Sign in again.');
+      return fail(e === 'no_reader' || e === 'reader_key' ? 'The photo reader is not set up. Write the menu of the week here, or tell the office.' : (e === 'reader_busy' ? 'The photo reader is busy. Wait one minute and try again, or write the menu of the week here.' : 'The picture could not be read. Take it again, flat, with the whole paper, or write the menu of the week here.') + (res && res.detail ? ' (' + String(res.detail).slice(0, 80) + ')' : ''));
+    }
+    var r = res.plan || {};
+    if (!r.clear) return fail('No menu of the week could be read in the picture. Take it again, flat, with the whole paper, or write the menu of the week here.');
+    var mon = eatMonday(todayStr());
+    if (S.sess.mode !== 'entry' && r.centre) S.f.plc = r.centre;
+    if (r.week && r.week >= eatAddDays(mon, -7) && r.week <= eatAddDays(mon, 7)) S.f.plw = r.week;
+    var c = plCentre(), old = c ? eatGet(view(), 'plan', c, S.f.plw, '') : null;
+    plFill(r); S.f.plPhoto = res.photo || ''; S.f.plOld = !!old;
+    S.pl = { step: 'form', read: true, img: img }; render();
+  }).catch(function (err) { fail(String(err && err.message) === 'timeout' ? 'The photo reader took too long. Try again, or write the menu of the week here.' : 'The picture could not be sent. Try again, or write the menu of the week here.'); });
+}
+A.hideNotice = function () { S.notice = ''; render(); };
+function openWithLink(text) {
+  var cfg = parseLink(text);
+  if (!cfg) { S.msg = 'This is not the CYP EAT link. Copy the whole link from the message.'; return render(); }
+  useLink(cfg); S.msg = ''; S.f = {}; readLink(); S.scr = 'signin'; render();
+  hello().then(function (res) { if (res && res.empty) { S.scr = 'setup'; S.f = {}; } render(); });
+}
+A.linkOpen = function () { openWithLink(S.f.lk); };
+A.linkClip = function () { navigator.clipboard.readText().then(function (t) { S.f.lk = t; openWithLink(t); }, function () { S.msg = 'The phone did not let CYP EAT read the copied link. Paste it in the box.'; render(); }); };
+A.install = function () { if (!S.installEvt) return; var ev = S.installEvt; ev.prompt(); S.installEvt = null; if (S.modal) closeModal(); ev.userChoice.then(function (r) { if (r && r.outcome === 'accepted') KV.set('installed', true); render(); }, function () {}); };
+A.installNo = function () { KV.set('installNo', true); if (S.modal) closeModal(); render(); };
+A.installOpen = function () { S.instAuto = false; openModal(installModal); };
+A.setupSave = function () {
+  var f = S.f, ok = function (p) { return /^\d{4}$/.test(p || ''); };
+  if (!ok(f.p1) || !ok(f.p3)) { S.msg = 'Each PIN: 4 numbers.'; return render(); }
+  if (f.p1 !== f.p2 || f.p3 !== f.p4) { S.msg = 'The two PINs written twice are not the same.'; return render(); }
+  if (f.p1 === f.p3) { S.msg = 'The two PINs must be different.'; return render(); }
+  var es = uid() + uid(), as = uid() + uid();
+  S.busy = true; render();
+  post({ action: 'setup', entry: { salt: es, cred: credOf(es, f.p1) }, admin: { salt: as, cred: credOf(as, f.p3) } }).then(function (res) {
+    S.busy = false;
+    if (!res || !res.ok) { S.msg = res && res.error === 'not_empty' ? 'The PINs are already set.' : 'Not saved. Try again.'; return render(); }
+    return hello().then(function () { S.f = {}; S.msg = ''; S.good = 'PINs saved. Now sign in with the overview PIN and add the names.'; S.scr = 'signin'; render(); });
+  }).catch(function () { S.busy = false; S.msg = 'No internet. The first use needs internet.'; render(); });
+};
+A.mode = function (el) { S.pinMode = el.getAttribute('data-m'); S.pin = ''; S.msg = ''; S.scr = 'pin'; render(); };
+A.key = function (el) {
+  var k = el.getAttribute('data-k');
+  if (k === 'del') { S.pin = S.pin.slice(0, -1); S.msg = ''; return render(); }
+  if (k !== 'ok') { if (S.pin.length >= 4) return; S.pin += k; S.msg = ''; return render(); }
+  if (S.pin.length !== 4) return;
+  var mode = S.pinMode, st = (view().settings || {})[mode];
+  if (!st || !st.salt) { S.msg = mode === 'delivery' && view().settings && view().settings.entry ? 'The overview has not set the deliveries PIN yet.' : 'Open CYP EAT once with internet.'; return render(); }
+  var cred = credOf(st.salt, S.pin), pin = S.pin;
+  function enterAs() { S.verif[mode] = sha256('v:' + cred); KV.set('verif', S.verif); S.sess = { mode: mode, cred: cred, nid: '', name: mode === 'delivery' ? 'Deliveries' : '', centre: '' }; KV.set('sess', S.sess); S.pin = ''; S.good = ''; startSession(); }
+  S.busy = true; render();
+  post({ action: 'login', mode: mode, cred: cred }).then(function (res) {
+    S.busy = false; S.online = true;
+    if (res && res.ok) return enterAs();
+    S.pin = ''; S.msg = res && res.error === 'locked' ? 'Too many wrong PINs. Wait one minute.' : 'Wrong PIN. Try again.'; render();
+  }).catch(function () {
+    S.busy = false; S.online = false;
+    if (S.verif[mode] && S.verif[mode] === sha256('v:' + cred)) return enterAs();
+    S.pin = ''; S.msg = S.verif[mode] ? 'Wrong PIN. Try again.' : 'No internet. The first time on this phone needs internet.'; render();
+  });
+};
+function remember() { KV.set('sess', S.sess); KV.set('me', { nid: S.sess.nid, name: S.sess.name, centre: S.sess.centre }); }
+A.pickName = function (el) { var n = eatFind(view().names, el.getAttribute('data-id')); S.sess.nid = n.id; S.sess.name = n.name; S.sess.centre = ''; KV.set('sess', S.sess); S.scr = 'centre'; render(); };
+A.pickCentre = function (el) { S.hist = []; S.sess.centre = el.getAttribute('data-id'); remember(); S.meal = defaultMeal(); var to = S.afterCentre || 'today'; S.afterCentre = ''; go(to); };
+A.who = function () { peopleFlush(); S.afterCentre = ''; S.scr = 'name'; render(); };
+A.signout = function () { signOut(''); };
+A.centreAsk = function () { peopleFlush(); S.afterCentre = S.scr === 'people' ? 'people' : 'today'; S.scr = 'centre'; S.f = {}; render(); };
+A.dayAsk = function () { peopleFlush(); askDay(true); render(); };
+A.calDay = function (el) { var d = el.getAttribute('data-d'); if (!eatIsDate(d) || d > todayStr()) return; S.pick = d; S.keepScroll = true; render(); };
+A.calMonth = function (el) { var y = Number(S.calM.slice(0, 4)), m = Number(S.calM.slice(5, 7)) - 1 + Number(el.getAttribute('data-d')); var dt = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 8) + '01'; if (dt > todayStr()) return; S.calM = dt; S.keepScroll = true; render(); };
+A.calToday = function () { S.pick = todayStr(); S.calM = S.pick.slice(0, 8) + '01'; S.keepScroll = true; render(); };
+A.dayConfirm = function () { S.hist = [];
+  var d = S.pick || todayStr(); S.dayOk = true;
+  /* the same day: what the person was writing stays; another day: its numbers are read */
+  if (d !== S.date) { peopleFlush(); S.date = d; S.week = eatMonday(d); fixMeal(); enter(S.scr); }
+  render();
+};
+A.day = function (el) { peopleFlush(); var d = Number(el.getAttribute('data-d')); S.date = d === 0 ? todayStr() : eatAddDays(S.date, d); if (S.date > todayStr()) S.date = todayStr(); fixMeal(); enter(S.scr); render(); };
+function fixMeal() { if (countMeals().indexOf(S.meal) < 0) S.meal = defaultMeal(); }
+A.meal = function (el) { peopleFlush(); S.meal = el.getAttribute('data-m'); enter(S.scr); S.keepScroll = true; render(); };
+/* people: every change is kept on the phone at once and saved 1.5 seconds after the last tap (or on leaving the screen) */
+function peopleChanged(inc) {
+  var wasSkip = S.f.skip || S.f.askSkip;
+  S.f.done = false; S.f.skip = false; S.f.askSkip = false; /* a change after Finish, or after "not counted", opens the count again */
+  if (inc) { S.f.hist.push({ g: S.f.grp || '', k: inc, p: curProtein() }); protAdd(inc); }
+  var d = pData(), dr = KV.get('draft', {}); dr[draftKey()] = d; KV.set('draft', dr);
+  S.pPend = { d: S.date, m: S.meal, data: d, k: draftKey() };
+  clearTimeout(S.pTimer); S.pTimer = setTimeout(peopleFlush, 1500);
+  var c = document.getElementById('cnt'), st = document.getElementById('pst');
+  if (c) c.textContent = curCount(); if (st) st.innerHTML = peopleStatus();
+  var sb = document.querySelector('[data-a="grp"]:checked + span .num'); if (sb) sb.textContent = curCount();
+  var tb = document.querySelector('.tap'); if (tb) { tb.classList.remove('s-none', 's-done', 's-skip'); tb.classList.add('s-count'); }
+  if (wasSkip) { S.keepScroll = true; render(); } /* the boxes of "not counted" go away */
+}
+function peopleFlush() {
+  clearTimeout(S.pTimer); S.pTimer = null;
+  var p = S.pPend; if (!p || !S.sess) return; S.pPend = null;
+  var saved = eatGet(view(), 'people', S.sess.centre, p.d, p.m);
+  if (!samePeople(saved, p.data)) saveEntry('people', p.m, p.data, p.d);
+  var dr = KV.get('draft', {}); delete dr[p.k]; KV.set('draft', dr);
+  if (S.scr === 'people') bgRender();
+}
+function ringTap() { var b = document.querySelector('.tap'); if (!b) return; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
+A.tap = function () { vibrate(); ringTap(); setCount(curCount() + 1); peopleChanged(1); };
+A.grp = function (el) { S.f.grp = el.getAttribute('data-g'); S.keepScroll = true; render(); };
+A.prot = function (el) { S.f.pk = el.getAttribute('data-id'); S.keepScroll = true; render(); };
+A.add = function (el) { var k = Number(el.getAttribute('data-n')); vibrate(); ringTap(); setCount(curCount() + k); peopleChanged(k); };
+A.noCount = function () {
+  if (eatPlates({ data: pData() }) > 0 && !S.f.askSkip) { S.f.askSkip = true; S.keepScroll = true; return render(); }
+  S.f.skip = true; S.f.done = false; S.f.askSkip = false; S.f.n = 0; for (var k in S.f.g) S.f.g[k] = 0; S.f.hist = [];
+  S.pPend = { d: S.date, m: S.meal, data: pData(), k: draftKey() }; peopleFlush(); render();
+};
+A.noCountNo = function () { S.f.askSkip = false; S.keepScroll = true; render(); };
+A.finish = function () {
+  S.f.done = true; S.pPend = { d: S.date, m: S.meal, data: pData(), k: draftKey() }; peopleFlush();
+  /* where the leftovers are counted, they come next, once every meal to count is finished (Mauro, 20/11) */
+  var db = view(), c = S.sess.centre, allDone = countMeals().every(function (m) { var p = eatGet(db, 'people', c, S.date, m); return p && p.data.done; });
+  if (eatLeft(db, c) && allDone) { var line = S.meal + ' is finished: ' + peopleLine(pData()) + '. Now the leftovers.'; go('after'); S.good = line; return render(); }
+  S.keepScroll = true; render();
+};
+A.adding = function () { S.f.adding = !S.f.adding; S.f.an = ''; S.keepScroll = true; render(); };
+A.addOk = function () { var k = Math.round(Number(S.f.an)); if (isFinite(k) && k > 0 && k < 2000) { setCount(curCount() + k); S.f.adding = false; peopleChanged(k); } S.keepScroll = true; render(); };
+A.undo = function () { var h = S.f.hist.length ? S.f.hist.pop() : { g: S.f.grp || '', k: 1 }; var keep = S.f.grp; S.f.grp = h.g; setCount(Math.max(0, curCount() - h.k)); if (h.p) protAdd(-h.k, h.p); peopleChanged(0); S.f.grp = keep; S.keepScroll = true; render(); };
+A.typing = function () { S.f.typing = true; S.keepScroll = true; render(); };
+A.typeOk = function () { var n = Math.round(Number(S.f.tn)); if (isFinite(n) && n >= 0) { S.f.hist = []; setCount(n); peopleChanged(0); } S.f.typing = false; S.keepScroll = true; render(); };
+A.stepSkip = function (el) { var st = el.getAttribute('data-s'); if (!SKIPTXT[st]) return; setStepSkip(st, true); S.notice = ''; go('today'); S.good = SKIPTXT[st][1] + ' on ' + dayName(S.date) + '. It can still be added later.'; render(); };
+A.skip = function (el) { saveEntry('dskip', '', { on: el.getAttribute('data-on') === '1' }); S.keepScroll = true; render(); };
+A.bfm = function (el) { var x = S.f.meals.Breakfast, v = el.getAttribute('data-v'); x.mm = v === 'mm'; x.isOther = v === 'other'; S.keepScroll = true; render(); };
+A.cook = function (el) { var n = el.getAttribute('data-n'); S.f.cook = S.f.cook === n ? '' : n; S.keepScroll = true; render(); };
+A.mmm = function (el) { var x = S.f.meals[el.getAttribute('data-m')]; x.mm = !x.mm; S.keepScroll = true; render(); };
+A.rel = function (el) { var x = S.f.meals[el.getAttribute('data-m')], id = el.getAttribute('data-id'), i = x.relish.indexOf(id); if (i >= 0) x.relish.splice(i, 1); else x.relish.push(id); S.keepScroll = true; render(); };
+A.relo = function (el) { var x = S.f.meals[el.getAttribute('data-m')]; x.isOther = !x.isOther; S.keepScroll = true; render(); var oi = x.isOther && document.getElementById('oth_' + el.getAttribute('data-m')); if (oi && !oi.value) oi.focus(); };
+A.addRow = function (el) { var id = el.getAttribute('data-id'), it = eatItem(view(), id); if (S.f.rows.indexOf(id) < 0) S.f.rows.push(id); if (it && it.unit !== it.use) S.f.u[id] = 'unit'; S.keepScroll = true; render(); };
+A.mm = function () { S.f.mm = !S.f.mm; S.keepScroll = true; render(); };
+A.relish = function (el) { var id = el.getAttribute('data-id'), i = S.f.relish.indexOf(id); if (i >= 0) S.f.relish.splice(i, 1); else S.f.relish.push(id); S.keepScroll = true; render(); };
+A.bf = function (el) { var v = el.getAttribute('data-v'); S.f.mm = v === 'mm'; S.f.bread = v === 'bread'; S.keepScroll = true; render(); };
+A.saveMenu = function () {
+  var ms = {}, f = S.f;
+  for (var m in f.meals) {
+    var x = f.meals[m];
+    if (m === 'Breakfast') {
+      var other = x.isOther ? (x.other || '').trim() : '';
+      if (x.isOther && !other) { S.notice = 'Breakfast: write what it is, or choose porridge.'; return render(); }
+      ms[m] = { mm: !!x.mm, other: other };
+    } else {
+      var oth = x.isOther ? (x.other || '').trim() : '';
+      if (x.isOther && !oth) { S.notice = (sameDinner(f.meals) && m === 'Lunch' ? 'Lunch and dinner' : m) + ': write what Other is, or untick it.'; return render(); }
+      ms[m] = { mm: !!x.mm, relish: x.relish.slice(), veg: (x.veg || '').trim() }; if (oth) ms[m].other = oth;
+    }
+  }
+  /* dinner is not asked: it is the same as lunch */
+  if (ms.Lunch && ms.Dinner) { ms.Dinner = { mm: ms.Lunch.mm, relish: ms.Lunch.relish.slice(), veg: ms.Lunch.veg }; if (ms.Lunch.other) ms.Dinner.other = ms.Lunch.other; }
+  saveEntry('dmenu', '', { meals: ms, cook: (f.cook || '').trim() }); setStepSkip('menu', false); go('before');
+};
+A.unit = function (el) { var k = el.getAttribute('data-k'); S.f.u[k] = el.getAttribute('data-v'); S.keepScroll = true; render(); };
+A.nc = function (el) {
+  var k = el.getAttribute('data-k');
+  if (k === 'kept') S.f.keptNc = !S.f.keptNc; else S.f.nc[k] = !S.f.nc[k];
+  S.keepScroll = true; render();
+};
+/* ¼ ½ ¾: the whole number written, and that part; .0: the whole number only */
+A.frac = function (el) {
+  var k = el.getAttribute('data-k'), v = Number(el.getAttribute('data-v')), cur = eatNum(S.f.q[k]) || 0;
+  var nv = v ? Math.round((cur + v) * 1000) / 1000 : Math.floor(cur); S.f.q[k] = nv;
+  var inp = document.getElementById('q_' + k); if (inp) inp.value = nv;
+  liveUpdate();
+};
+A.step = function (el) {
+  var k = el.getAttribute('data-k'), s = Number(el.getAttribute('data-s'));
+  var cur = k === 'kept' ? eatNum(S.f.kept) : eatNum(S.f.q[k]);
+  var nv = Math.max(0, Math.round(((cur || 0) + s) * 1000) / 1000);
+  if (k === 'kept') S.f.kept = nv; else S.f.q[k] = nv;
+  var inp = document.getElementById('q_' + k); if (inp) inp.value = nv;
+  liveUpdate();
+};
+function liveUpdate() {
+  var pcm = document.getElementById('pcm'); if (pcm && S.scr === 'before') { var hadW = document.activeElement && document.activeElement.id === 'pcw'; pcm.innerHTML = cookedMatch(view()); if (hadW) { var w9 = document.getElementById('pcw'); if (w9) w9.focus(); } }
+  if (S.scr === 'endweek' || S.scr === 'startweek') view().items.forEach(function (it) { var cv = document.getElementById('cv_' + it.id); if (cv) cv.innerHTML = countConvLine(it); });
+  var bal = document.getElementById('bal'); if (bal && S.scr === 'after') { bal.innerHTML = balanceHtml(); var prn = eatNum(S.f.q.pr), pfs = document.querySelectorAll('[data-q^="pf_"]'); for (var pi = 0; pi < pfs.length; pi++) pfs[pi].placeholder = prn == null ? 0 : Math.round(prn); }
+  var dn = document.getElementById('din'); if (dn && S.scr === 'after') { var dv = dinnerPlanned(view(), S.sess.centre, S.date); if (dv != null) dn.innerHTML = dinnerSplit(dv, eatNum(S.f.q.pr)); }
+  if (S.scr === 'endweek' || S.scr === 'startweek') { var st = eatStock(view(), S.sess.centre, S.f.date, S.scr === 'startweek'); view().items.forEach(function (it) { var box = document.getElementById('d_' + it.id); if (box && st[it.id]) box.innerHTML = endPill(it, st[it.id]); }); }
+}
+function qData() { var q = {}, nc = {}; for (var k in S.f.q) q[k] = eatNum(S.f.q[k]); for (k in S.f.nc) if (S.f.nc[k]) { nc[k] = true; q[k] = null; } return { q: q, nc: nc }; }
+function missingRows() {
+  var miss = [];
+  S.f.rows.forEach(function (id) { if (!S.f.nc[id] && eatNum(S.f.q[id]) == null) miss.push(eatItem(view(), id).name); });
+  if (S.f.rows.indexOf('chk') >= 0 && !S.f.nc.pcs && eatNum(S.f.q.pcs) == null) miss.push('Chicken pieces');
+  return miss;
+}
+A.saveBefore = function () {
+  var miss = missingRows();
+  if (miss.length) { S.notice = 'Write a number or tap Not counted: ' + miss.join(', ') + '.'; return render(); }
+  var pc = eatNum(S.f.q.pc), pp = planPortions(view(), S.sess.centre, S.date);
+  if (pc != null && pp && Math.round(pc) !== pp.tot && !(S.f.pcw || '').trim()) { S.notice = 'Write why the portions cooked are ' + (Math.round(pc) > pp.tot ? 'more' : 'fewer') + ' than the menu of the week.'; return render(); }
+  var d = qData(); delete d.q.pc; var pp10 = {}, any10 = false; for (var k10 in d.q) if (k10.indexOf('pp_') === 0) { if (d.q[k10] != null && d.q[k10] > 0 && S.f.rows.indexOf(k10.slice(3)) >= 0) { pp10[k10.slice(3)] = Math.round(d.q[k10]); any10 = true; } delete d.q[k10]; } if (any10) d.pp = pp10; S.f.rows.forEach(function (id) { if (!(id in d.q)) d.q[id] = null; });
+  if (pc != null) { d.pc = Math.round(pc); if (pp && d.pc !== pp.tot) d.pcw = (S.f.pcw || '').trim(); }
+  if (S.f.rows.indexOf('chk') >= 0 && !('pcs' in d.q)) d.q.pcs = null;
+  d.u = S.f.u || {};
+  var ak = {}, anyAk = false, noAk = [];
+  S.f.rows.forEach(function (id) { if (d.u[id] !== 'alt' || !EAT_ALT[id] || S.f.nc[id]) return; var k = eatNum(S.f['ak_' + id]); if (k > 0) { ak[id] = k; anyAk = true; } else if (d.q[id]) noAk.push(eatItem(view(), id).name); });
+  if (noAk.length) { S.notice = 'Write about how many kg one bucket holds: ' + noAk.join(', ') + '.'; return render(); }
+  if (anyAk) d.ak = ak;
+  var toPeople = peopleOpen(); saveEntry('dbefore', '', d); setStepSkip('before', false); S.notice = ''; go(toPeople ? 'people' : 'today');
+};
+A.byFood = function () { S.f.byFood = !S.f.byFood; S.keepScroll = true; render(); };
+A.saveAfter = function () {
+  var pr = afterPr(), prf = afterPrf();
+  if (pr == null || pr < 0) { S.notice = 'Write the portions remained (0 if nothing remained).'; render(); return; }
+  var da = { pr: Math.round(pr) }; if (prf) da.prf = prf;
+  saveEntry('dafter', '', da); setStepSkip('after', false); go('today');
+};
+function queueNote(centre, date, data) { queue({ kind: 'entry', e: { type: 'note', centre: centre, date: date, meal: '', data: data, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); }
+A.noteNew = function () { S.noteNo = ''; go('note'); };
+A.noteOpen = function (el) { S.noteNo = el.getAttribute('data-no'); go('note'); };
+A.partAdd = function () {
+  var db = view(), f = S.f, to = (document.getElementById('pto') || {}).value, id = (document.getElementById('pit') || {}).value, n = eatNum((document.getElementById('pqt') || {}).value), it = eatItem(db, id), have = eatNum(f.q[id]) || 0;
+  if (!to || !it || !n) { S.notice = 'Choose the place and the food, and write the quantity of the part.'; return render(); }
+  if (n > have) { S.notice = 'The note has ' + fmt(have) + ' ' + it.unit + ' of ' + it.name.toLowerCase() + ': the part cannot be more.'; return render(); }
+  var q = {}; q[id] = n; f.parts = (f.parts || []).concat([{ to: to, name: (eatCentre(db, to) || {}).name || to, q: q }]); S.notice = ''; S.keepScroll = true; render();
+};
+A.partOff = function (el) { S.f.parts.splice(Number(el.getAttribute('data-i')), 1); S.keepScroll = true; render(); };
+A.noteCentre = function (el) { S.f.centre = el.getAttribute('data-id'); S.keepScroll = true; render(); };
+A.noteCentreSel = function (el) { S.f.centre = el.value; S.keepScroll = true; render(); };
+A.noteSave = function () {
+  var f = S.f, db = view(), no = eatNoteNo(f.no), q = {}, any = false;
+  if (!no) { S.notice = L('Write the note number: the red number on the note.'); return render(); }
+  if (!eatIsDate(f.date) || f.date > todayStr()) { S.notice = L('Check the date: it cannot be after today.'); return render(); }
+  var dl = S.sess.mode === 'delivery';
+  if (!eatCentre(db, f.centre)) { S.notice = L('Choose who the note is for.'); return render(); }
+  for (var k in f.q) { var n = eatNum(f.q[k]); if (n != null && n > 0) { q[k] = n; any = true; } }
+  if (!any) { S.notice = L('Write at least one quantity.'); return render(); }
+  var other = eatNote(db, no);
+  if (other && no !== f.orig && f.dupOk !== no) { f.dupOk = no; S.notice = 'Note ' + no + L(' is already saved') + ' (' + centreName(other.centre) + ', ' + dayName(other.date) + '). ' + L('Press Save again to replace it.'); return render(); }
+  /* a new number for the same paper note: the old number is removed */
+  if (f.orig && f.orig !== no) { var old = eatNote(db, f.orig); if (old) queueNote(old.centre, old.date, { no: old.data.no, q: old.data.q, days: old.data.days, remark: old.data.remark, recv: old.data.recv, off: true }); }
+  queueNote(f.centre, f.date, { no: no, q: q, parts: (f.parts || []).filter(function (pt) { return pt.to !== f.centre; }), days: f.days || null, remark: (f.remark || '').trim(), recv: (f.recv || '').trim(), photo: f.photo || '' });
+  var rd = f.rdId && S.rd && S.rd.id === f.rdId ? S.rd : null;
+  if (rd) {
+    rd.saved.push(no); if (!f.photo) rd.savedNo = no; rd.i++;
+    if (rd.reads && rd.i < rd.reads.length) { S.noteNo = ''; S.notePre = null; go('note'); S.f.rdId = rd.id; if (rd.photo) S.f.photo = rd.photo; rdFill(S.f, rd.reads[rd.i]); S.good = 'Note ' + no + ' saved. Now the next note of the photo.'; return render(); }
+    if (rd.inbox) { inboxDone(rd.inbox, false); S.rd = null; }
+    if (dl) { S.dv = { step: 'saved', nos: rd.saved, unclear: 0 }; return go('deliver'); }
+  }
+  if (dl) {
+    /* back to the photos: the next note of the same picture, or the thank you */
+    var v = S.dvBack; S.dvBack = null;
+    if (v && v.reads) { v.saved.push(no); if (v.i + 1 < v.reads.length) { v.i++; v.sentence = readSentence(view(), v.reads[v.i]); S.dv = v; } else S.dv = { step: 'saved', nos: v.saved, unclear: v.unclear }; }
+    else { S.dv = { step: 'start' }; go('snap'); S.good = 'Note ' + no + ' saved.'; okSignal(); return render(); }
+    return go('deliver');
+  }
+  S.week = eatMonday(f.date); go('deliveries'); S.good = 'Note ' + no + ' saved.'; render();
+};
+A.noteOff = function () {
+  if (!S.f.offAsk) { S.f.offAsk = true; S.keepScroll = true; return render(); }
+  var old = eatNote(view(), S.f.orig);
+  if (old) queueNote(old.centre, old.date, { no: old.data.no, q: old.data.q, days: old.data.days, remark: old.data.remark, recv: old.data.recv, off: true });
+  var no = S.f.orig; if (S.sess.mode === 'delivery') { S.dv = { step: 'start' }; go('deliver'); } else go('deliveries'); S.good = 'Note ' + no + ' removed.'; render();
+};
+A.saveCount = function () {
+  var db = view(), f = S.f, miss = db.items.filter(function (it) { return it.stock && !f.nc[it.id] && eatNum(f.q[it.id]) == null && !eatNum(f.q['x_' + it.id]); }).map(function (it) { return it.name; });
+  if (miss.length) { S.notice = 'Write a number or tap Not counted: ' + miss.join(', ') + '.'; return render(); }
+  var d = qData(), alt = {}, ab = {}, anyAlt = false, anyAb = false, bad = [];
+  db.items.forEach(function (it) {
+    if (!it.stock || f.nc[it.id]) return;
+    if (f.ab[it.id]) { ab[it.id] = true; anyAb = true; }
+    var ca = countAlt(it), w = eatNum(f.q[it.id]), n = eatNum(f.q['x_' + it.id]), k = eatNum(f['bk_' + it.id]);
+    if (!ca || !n) { d.q[it.id] = w == null ? 0 : w; return; }
+    if (ca.u === 'bags' && !(k > 0)) { bad.push(it.name); return; }
+    alt[it.id] = { n: n, u: ca.u }; if (w) alt[it.id].w = w; if (ca.u !== 'loose') alt[it.id].k = k > 0 ? k : PIECES_IN_CHICKEN; anyAlt = true; d.q[it.id] = countTotal(it, w, n, k);
+  });
+  if (bad.length) { S.notice = 'Write about how many kg one bag holds: ' + bad.join(', ') + '.'; return render(); }
+  for (var kx in d.q) if (kx.indexOf('x_') === 0) delete d.q[kx];
+  if (anyAb) d.ab = ab; if (anyAlt) d.alt = alt;
+  saveEntry(f.kind, '', d, f.date); S.notice = ''; go('week');
+  S.good = (f.kind === 'startweek' ? 'Start of the week' : 'Stock in the fridge') + ' saved, ' + dayName(f.date) + '.'; render();
+};
+A.countDaySel = function (el) { if (eatIsDate(el.value) && el.value <= todayStr()) S.f.date = el.value; S.keepScroll = true; render(); };
+A.wk = function (el) { S.week = eatAddDays(S.week, Number(el.getAttribute('data-d'))); S.keepScroll = true; render(); };
+A.itemSel = function (el) { S.item = el.value; S.keepScroll = true; render(); };
+/* overview: the cover, the chapter on the screen, and the centre that is open. A chapter comes in from the side it is on; choosing a centre, a food or a week moves nothing */
+A.ovStart = function () { S.ovOn = true; S.anim = 'next'; render(); window.scrollTo(0, 0); };
+A.ovSec = function (el) { var ids = OVSECS.map(function (x) { return x[0]; }), to = el.getAttribute('data-s'), was = ids.indexOf(S.ovSec || 'plates'); if (ids.indexOf(to) < 0 || ids.indexOf(to) === was) return; S.anim = ids.indexOf(to) < was ? 'prev' : 'next'; S.ovSec = to; render(); window.scrollTo(0, 0); };
+A.ovBack = function () { var ids = OVSECS.map(function (x) { return x[0]; }), was = ids.indexOf(S.ovSec || 'plates'); if (was > 0) { S.ovSec = ids[was - 1]; S.anim = 'prev'; } else S.ovOn = false; render(); window.scrollTo(0, 0); };
+A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render(); };
+A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
+A.ovAll = function () { S.ovC = ''; S.keepScroll = true; render(); };
+A.role = function (el) { S.f.role = el.getAttribute('data-r'); S.keepScroll = true; render(); };
+A.nameAdd = function () {
+  var nm = (S.f.nn || '').trim(); if (!nm) { S.notice = 'Write the name.'; return render(); }
+  queue({ kind: 'name_add', name: nm, role: S.f.role || 'Volunteer', nid: 'n' + uid() }); S.f.nn = ''; S.keepScroll = true; render();
+};
+A.nameEdit = function (el) { var n = eatFind(view().names, el.getAttribute('data-id')); if (!n) return; S.f.editId = n.id; S.f.en = n.name; S.f.er = n.role; S.keepScroll = true; render(); };
+A.nameEditRole = function (el) { S.f.er = el.getAttribute('data-r'); S.keepScroll = true; render(); };
+A.nameEditCancel = function () { S.f.editId = ''; S.keepScroll = true; render(); };
+A.nameEditSave = function () {
+  var nm = (S.f.en || '').trim(), db = view(); if (!nm) { S.notice = 'Write the name.'; return render(); }
+  if (db.names.some(function (x) { return x.active && x.id !== S.f.editId && x.name.toLowerCase() === nm.toLowerCase(); })) { S.notice = 'This name is already in the list.'; return render(); }
+  queue({ kind: 'name_edit', nid: S.f.editId, name: nm, role: S.f.er }); S.f.editId = ''; S.notice = ''; S.good = 'Name saved.'; S.keepScroll = true; render();
+};
+A.nameOff = function (el) { var n = eatFind(view().names, el.getAttribute('data-id')); if (!n || !confirm('Remove ' + n.name + '?')) return; queue({ kind: 'name_off', nid: n.id }); S.f.editId = ''; S.keepScroll = true; render(); };

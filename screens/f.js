@@ -8,7 +8,7 @@ SCREENS.today = function () {
   var allDone = pes.every(function (p) { return p && p.data.done; }), going = pes.some(function (p) { return p && !p.data.skip; }), anySkip = pes.some(function (p) { return p && p.data.skip; });
   var pl = 0; pes.forEach(function (p) { if (p && !p.data.skip) pl += eatPlates(p); });
   function state(done, marked) { return done ? 'ok' : (marked || past ? 'no' : 'todo'); }
-  var pStep = stepRow('3', 'Count the people', allDone ? 'Finished: ' + plural(pl, 'plate', 'plates') : (going ? 'Counting: ' + plural(pl, 'plate', 'plates') : (anySkip ? 'People not counted' : 'One tap for each plate')), 'people', allDone ? 'ok' : (going ? 'todo' : state(false, anySkip)));
+  var pStep = stepRow('3', 'Count the portions', allDone ? 'Finished: ' + plural(pl, 'portion', 'portions') : (going ? 'Counting: ' + plural(pl, 'portion', 'portions') : (anySkip ? 'Portions not counted' : 'One tap for each portion')), 'people', allDone ? 'ok' : (going ? 'todo' : state(false, anySkip)));
   /* Daniela, 26/11: nobody of the team was at the centre: the day has no data (not zero) */
   if (sk && sk.data.on && sk.data.absent) return out + banner('danger', 'Nobody of the team was at ' + esc(centreName(c)) + ' on ' + dayName(d) + (sk.byName ? ' (' + esc(sk.byName) + ')' : '') + '. This day has no data: it does not count as zero.') + btn('Undo', 'data-a="skip" data-on="0"', 'block');
   if (sk && sk.data.on) out += banner('danger', 'Food not counted on ' + dayName(d) + '. People are counted.') + btn('Undo', 'data-a="skip" data-on="0"') + list(pStep);
@@ -28,11 +28,13 @@ SCREENS.today = function () {
     if (eatUnacc(u) != null) { var na = eatUnacc(u); lrows.push(['Not accounted (cooked − eaten − left)', na ? tag(na > 0 ? 'warn' : '', plural(na, 'portion', 'portions')) : tag('ok', '0')]); } }
   var lexp = u.remained != null ? null : (u.planned != null && u.base ? u.planned - u.base : null);
   out += card(h3(dayName(d)) +
-    table([[''], ['', 1]], [['Plates', u.plates == null ? tag('', 'People: to do') : u.plates + (u.peopleMissing ? ' (' + plural(u.peopleMissing, 'meal', 'meals') + ' not counted)' : '')]].concat(u.cooked ? [['Cooked for ' + othersWords(db, c, d), u.cooked]] : []).concat(u.staff ? [['Kitchen staff (written apart before 1/12)', u.staff]] : []).concat(rows).concat(lrows).concat(lexp != null && lrows.length && lexp >= 0 ? [['Should be left (plan − ate)', plural(lexp, 'portion', 'portions')]] : [])) +
-    (!rows.length && !u.skipped ? small(u.hasBefore ? (u.closed ? 'Count the people to see the amount a plate.' : 'After the leftovers: the amount a plate.') : 'After the quantities for today: the amount a plate.') : ''), 'data-day');
+    table([[''], ['', 1]], [['Portions', u.plates == null ? tag('', 'Portions: to do') : u.plates + (u.peopleMissing ? ' (' + plural(u.peopleMissing, 'meal', 'meals') + ' not counted)' : '')]].concat(u.cooked ? [['Cooked for ' + othersWords(db, c, d), u.cooked]] : []).concat(u.staff ? [['Kitchen staff (written apart before 1/12)', u.staff]] : []).concat(rows).concat(lrows).concat(lexp != null && lrows.length && lexp >= 0 ? [['Should be left (menu of the week − ate)', plural(lexp, 'portion', 'portions')]] : [])) +
+    (!rows.length && !u.skipped ? small(u.hasBefore ? (u.closed ? 'Count the portions to see the amount a portion.' : 'After the leftovers: the amount a portion.') : 'After the quantities for today: the amount a portion.') : ''), 'data-day');
   /* Daniela, 26/11: undo what was written today, and a day when nobody of the team was at the centre */
   var any = ['people', 'staff', 'dmenu', 'dbefore', 'dafter', 'dskip'].some(function (t) { return db.entries.some(function (e) { return !e.del && e.type === t && e.centre === c && e.date === d; }); });
   if (d === todayStr() && any) out += btn('Undo the data of today', 'data-a="undoAsk"', 'block', 'undo');
   out += btn('I was not present at the centre ' + (d === todayStr() ? 'today' : 'this day'), 'data-a="absentAsk"', 'no');
   return out;
 };
+function notesOfWeek(db, c, d) { var mon = eatMonday(d); return eatNotes(db, mon, eatAddDays(mon, 6), c); }
+/* one quantity row: id, label, unit, value, not counted */

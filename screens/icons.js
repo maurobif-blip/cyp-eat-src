@@ -33,3 +33,99 @@ var IC = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
 };
 function ic(n) { return '<svg class="cyp-icon" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>'; }
+
+/* ===================== the shared database ===================== */
+/* the link for the people who count: ?db=<code>, code = base64(web app URL | key) */
+function parseLink(text) {
+  var m = /[?&]db=([A-Za-z0-9_\-]+)/.exec(String(text || ''));
+  if (!m) return null;
+  try {
+    var b = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+    var t = atob(b), p = t.lastIndexOf('|');
+    return p > 0 && /^https?:\/\//.test(t) ? { url: t.slice(0, p), key: t.slice(p + 1) } : null;
+  } catch (e) { return null; }
+}
+function linkCode(cfg) { return btoa(cfg.url + '|' + cfg.key).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function useLink(cfg) {
+  if (S.cfg && S.cfg.url === cfg.url && S.cfg.key === cfg.key) return;
+  S.cfg = cfg; KV.set('cfg', cfg); S.server = null; KV.del('server'); S.queue = []; KV.set('queue', []); S.sess = null; KV.del('sess'); changed();
+}
+function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
+/* the app put on the home screen opens its own address: it must carry the link, because on iPhone it does not see what Safari saved */
+function setManifest() {
+  if (!S.cfg) return;
+  var base = location.origin + location.pathname.replace(/[^\/]*$/, ''), l = document.querySelector('link[rel="manifest"]');
+  var m = { name: 'CYP EAT', short_name: 'CYP EAT', description: 'Cicetekelo Youth Project: canteen counts, people and food', id: base, start_url: base + '?db=' + linkCode(S.cfg), scope: base, display: 'standalone', background_color: '#FFFFFF', theme_color: '#0B5FA5',
+    icons: [{ src: base + 'icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: base + 'icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: base + 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
+  if (l) l.href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(m));
+}
+function readLink() {
+  var cfg = parseLink(location.search);
+  if (cfg) useLink(cfg);
+  /* in the browser the address keeps the link, so "Add to Home Screen" keeps it too; the installed app does not show it */
+  try { history.replaceState(null, '', location.pathname + (S.cfg && !isStandalone() ? '?db=' + linkCode(S.cfg) : '')); } catch (e) {}
+  setManifest();
+}
+function post(req, ms) {
+  req.key = S.cfg.key;
+  var p = fetch(S.cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' }).then(function (r) { return r.json(); });
+  if (!ms) return p;
+  return Promise.race([p, new Promise(function (ok, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]);
+}
+function saveServer() { KV.set('server', S.server); }
+function hello() {
+  if (!S.cfg) return Promise.resolve(null);
+  return post({ action: 'hello' }).then(function (res) {
+    if (!res || !res.ok) return null;
+    S.server = S.server || { rev: 0, entries: [], comments: [] };
+    S.server.settings = res.settings; S.server.names = res.names; S.server.centres = res.centres; S.server.items = res.items; S.server.empty = res.empty;
+    saveServer(); changed(); S.online = true; return res;
+  }).catch(function () { S.online = false; return null; });
+}
+var syncTimer = null;
+function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 400); }
+function sync() {
+  if (!S.cfg || !S.sess || S.syncing) return Promise.resolve();
+  S.syncing = true;
+  var ops = S.queue.slice(0, 40), sent = {};
+  ops.forEach(function (o) { sent[o.id] = 1; });
+  var full = S.fullNext;
+  return post({ action: 'sync', mode: S.sess.mode, cred: S.sess.cred, since: full || !S.server ? 0 : S.server.rev || 0, ops: ops }).then(function (res) {
+    S.syncing = false; S.online = true;
+    if (!res || !res.ok) {
+      if (res && (res.error === 'pin' || res.error === 'empty')) { signOut('The PIN has changed. Sign in again.'); }
+      else if (res && res.error === 'locked') S.notice = 'Too many wrong PINs. Wait one minute.';
+      bgRender(); return;
+    }
+    var bad = (res.results || []).filter(function (r) { return !r.ok; });
+    if (bad.length) S.notice = plural(bad.length, 'change was', 'changes were') + ' refused by the database (' + bad.map(function (b) { return b.error; }).join(', ') + ').';
+    S.queue = S.queue.filter(function (o) { return !sent[o.id]; }); KV.set('queue', S.queue);
+    var sv = S.server || { rev: 0, entries: [], comments: [] };
+    if (res.full) { sv.entries = res.entries; sv.comments = res.comments || []; }
+    else {
+      var byId = {}; sv.entries.forEach(function (e, i) { byId[e.id] = i; });
+      res.entries.forEach(function (e) { if (byId[e.id] != null) sv.entries[byId[e.id]] = e; else sv.entries.push(e); });
+      var cId = {}; (sv.comments || []).forEach(function (c, i) { cId[c.id] = i; });
+      sv.comments = sv.comments || [];
+      (res.comments || []).forEach(function (c) { if (cId[c.id] != null) sv.comments[cId[c.id]] = c; else sv.comments.push(c); });
+    }
+    /* deleted copies are only needed to replace older ones: drop them on the phone */
+    sv.entries = sv.entries.filter(function (e) { return !e.del; });
+    sv.rev = res.rev; sv.settings = res.settings; sv.names = res.names; sv.centres = res.centres; sv.items = res.items; sv.empty = false;
+    if ('reader' in res) S.reader = !!res.reader;
+    if (res.backup) S.backup = res.backup;
+    S.server = sv; saveServer(); changed(); S.lastSync = nowIso(); if (full) S.fullNext = false;
+    if (S.queue.length) setTimeout(sync, 200);
+    bgRender();
+  }).catch(function () { S.syncing = false; S.online = false; bgRender(); });
+}
+function queue(op) {
+  op.id = op.id || uid(); op.mode = S.sess.mode;
+  S.queue.push(op); KV.set('queue', S.queue); changed(); syncSoon();
+}
+/* the name of the person signed in: as it is in the list now (the overview may have corrected it) */
+function myName() { var n = S.sess && S.sess.nid ? eatFind(view().names || [], S.sess.nid) : null; return n && n.active ? n.name : (S.sess ? S.sess.name : ''); }
+function saveEntry(type, meal, data, date) {
+  queue({ kind: 'entry', e: { type: type, centre: S.sess.centre, date: date || S.date, meal: meal || '', data: data, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } });
+}
+

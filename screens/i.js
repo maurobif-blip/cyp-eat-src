@@ -5,7 +5,7 @@ SCREENS.before = function () {
     cookedCard(db) +
     card(f.rows.length ? foodRowsHtml(f, false) : '<p class="muted">No food on the menu.</p>') +
     (more.length ? card(h3('Add another food') + '<div class="wrap">' + more.map(function (it) { return btn('+ ' + esc(it.name), 'data-a="addRow" data-id="' + it.id + '"'); }).join('') + '</div>') : '') +
-    btn(peopleOpen() ? 'Save and count the people' : 'Save', 'data-a="saveBefore"', 'primary block') + skipBtn('before');
+    btn(peopleOpen() ? 'Save and count the portions' : 'Save', 'data-a="saveBefore"', 'primary block') + skipBtn('before');
 };
 SCREENS.after = function () {
   var db = view(), c = S.sess.centre, b = eatGet(db, 'dbefore', c, S.date, '');
@@ -88,7 +88,7 @@ function balanceHtml() {
     if (u.used[it.id] === undefined) return;
     var own = u.base && eatBaseOf(u, it.id) !== u.base ? eatBaseOf(u, it.id) : 0;
     var a = u.used[it.id] != null && u.portions ? (b.data.q[it.id] != null ? (own ? u.used[it.id] / own : (u.used[it.id] + (u.left[it.id] || 0)) / u.portions) : null) : null;
-    var pt = it.id === 'chk' && u.pieces != null && u.portions ? fmt(own ? u.pieces / own : (u.pieces + (u.leftPieces || 0)) / u.portions) + ' pieces' : perTxt(it, a).replace(' a plate', '');
+    var pt = it.id === 'chk' && u.pieces != null && u.portions ? fmt(own ? u.pieces / own : (u.pieces + (u.leftPieces || 0)) / u.portions) + ' pieces' : perTxt(it, a).replace(' a portion', '');
     if (own) pt += ' (' + own + ' portions with ' + esc(it.name.toLowerCase()) + ')';
     var lw = u.left[it.id] == null ? 'Not counted' : (it.id === 'chk' && u.leftPieces != null ? fmt(u.leftPieces) + ' pieces' : fmt(u.left[it.id]) + ' ' + esc(it.use));
     rows.push([esc(it.name), u.used[it.id] == null ? 'Not counted' : pt, lw]);
@@ -128,3 +128,6 @@ function cookedMatch(db) {
   return small(line) + '<p>' + tag('warn', Math.abs(d) + (d > 0 ? ' more' : ' fewer') + ' than the menu of the week') + '</p>' +
     field(d > 0 ? 'Why more portions than the menu of the week?' : 'Why fewer portions than the menu of the week?', 'pcw', '<input id="pcw" class="cyp-input" type="text" maxlength="300" data-f="pcw" value="' + esc(S.f.pcw || '') + '">');
 }
+/* ---------- delivery notes: one person copies the Self Reliance notes once a week ---------- */
+function noteItems(db, q) { var p = []; db.items.forEach(function (it) { if (q[it.id] != null) p.push(it.name + ' ' + fmt(q[it.id]) + ' ' + it.unit); }); return p.join(' · '); }
+function gapsText(gaps) { return gaps.map(function (g) { return g.from === g.to ? g.from : g.from + '–' + g.to; }).join(', '); }

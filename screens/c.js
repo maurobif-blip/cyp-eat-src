@@ -1,6 +1,6 @@
 /* the window: auto = opened by itself after sign in, else from More or Settings */
 function installModal() {
-  var auto = S.instAuto, done = isInstalled() && !S.installEvt;
+  var auto = S.instAuto, done = isStandalone() && !S.installEvt;
   return sheet('it', 'Put CYP EAT on this ' + deviceWord(),
     (done ? '<p>CYP EAT is already on this ' + deviceWord() + '. Open it from the home screen or the list of apps.</p>' : (S.installEvt ? '' : '<p>' + installHow() + '</p>')) +
     small('Open it once with internet. After that it opens without internet, and what you save is sent when internet comes back.') +
@@ -123,3 +123,17 @@ function mealSeg() {
   if (ms.length < 2) return ''; /* one meal to count: nothing to choose */
   return choice('', ms.map(function (m) { var st = m === S.meal ? curState() : savedState(eatGet(view(), 'people', S.sess.centre, S.date, m)); return { l: m, on: m === S.meal, at: 'data-a="meal" data-m="' + m + '" aria-label="' + m + ': ' + STLAB[st].toLowerCase() + '"' }; }), { aria: 'Meal', name: 'meal' });
 }
+
+/* ---------- people: its own tab, one number for each meal ---------- */
+function draftKey() { return 'people|' + S.sess.centre + '|' + S.date + '|' + S.meal; }
+/* a centre that cooks for another group (Luigi for Holy Family) counts each group on its own */
+function centreGroups() { var c = eatCentre(view(), S.sess.centre); return c && c.groups ? c.groups : []; }
+function curCount() { return S.f.grp ? (S.f.g[S.f.grp] || 0) : S.f.n; }
+function setCount(v) { if (S.f.grp) S.f.g[S.f.grp] = v; else S.f.n = v; }
+function pData() { var d = { n: S.f.skip ? 0 : S.f.n }, gs = centreGroups(); if (!S.f.skip && S.f.pf && dayProteins().length > 1) { var pf = {}, a1 = false; dayProteins().forEach(function (id) { pf[id] = S.f.pf[id] || 0; if (pf[id]) a1 = true; }); if (a1) d.pf = pf; } if (gs.length) { d.g = {}; gs.forEach(function (k) { d.g[k] = S.f.skip ? 0 : (S.f.g[k] || 0); }); } if (S.f.skip) d.skip = true; else if (S.f.done) d.done = true; return d; }
+function samePeople(e, d) { if (!e) return false; if (e.data.n !== d.n || !!e.data.done !== !!d.done || !!e.data.skip !== !!d.skip) return false; var a = e.data.g || {}, b = d.g || {}; for (var k in b) if ((a[k] || 0) !== b[k]) return false; if (JSON.stringify(e.data.pf || {}) !== JSON.stringify(d.pf || {})) return false; return true; }
+function peopleLine(d) {
+  var gs = centreGroups(); if (!gs.length) return plural(d.n, 'portion', 'portions');
+  return esc(centreName(S.sess.centre)) + ' ' + d.n + gs.map(function (k) { return ' · ' + esc(k) + ' ' + ((d.g || {})[k] || 0); }).join('') + ' = ' + plural(eatPlates({ data: d }), 'portion', 'portions');
+}
+/* the state of a count: none (not counted), count (counting), done (finished) */

@@ -30,3 +30,13 @@ SCREENS.menu = function () {
       (x.isOther ? field('Other: what is it?', 'oth_' + m, '<input id="oth_' + m + '" class="cyp-input" type="text" data-mv="' + m + '" data-k="other" value="' + esc(x.other || '') + '">', 'For who does not eat the protein of the day. Vegetables, soya…') : ''));   /* no vegetables (Daniela, 26/11: "vegetables we don't care for now") */
   }).join('') + btn('Next: quantities for today', 'data-a="saveMenu"', 'primary block') + skipBtn('menu');
 };
+function foodRowsHtml(f, after) {
+  var db = view(), out = '';
+  f.rows.forEach(function (id) {
+    var it = eatItem(db, id); if (!it) return;
+    var un = rowUnit(it, f.u[id]), ut = un === 'portion' ? 'portions' : unitName(it, un), size = f.ps ? f.ps[id] : null;
+    out += qRow(id, (id === 'veg' && f.vegName ? f.vegName : it.name), ut, f.q[id], !!f.nc[id], un === 'portion' ? 1 : stepOf(ut), after ? afterTog(it, f.u[id], size) : unitTog(it, f.u[id]));
+    if (id === 'chk' && !(after && un === 'portion')) out += qRow('pcs', after ? 'Chicken pieces left' : 'Chicken pieces cut', 'pieces', f.q.pcs, !!f.nc.pcs, 1);
+  });
+  return out;
+}

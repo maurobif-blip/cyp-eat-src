@@ -28,3 +28,41 @@ SCREENS.week = function () {
       small('Balance = ordered this week − left at the end of the week' + (ew ? '' : ' (after the count)') + '. Daily = used, from the daily counts' + (star ? ' (* some days not counted)' : '') + '.') : '<p class="muted">Nothing yet this week.</p>'));
   return out;
 };
+
+/* ---------- deliveries: the person who brings the food takes a photo of each delivery note ---------- */
+/* the photo made smaller on the phone, so it travels on a slow network: JPEG, 1400 pixels at most (about 150-250 KB) */
+function shrinkPhoto(file, cb) {
+  var rd = new FileReader();
+  rd.onload = function () {
+    var im = new Image();
+    im.onload = function () {
+      var k = Math.min(1, 1800 / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+      cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+      cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+      cb(cv.toDataURL('image/jpeg', 0.8));
+    };
+    im.onerror = function () { cb(null); };
+    im.src = rd.result;
+  };
+  rd.onerror = function () { cb(null); };
+  rd.readAsDataURL(file);
+}
+function listWords(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+/* what the photo says, in one sentence */
+function itemWords(db, q) {
+  var its = []; db.items.forEach(function (it) {
+    var n = q[it.id]; if (!n) return;
+    var u = n === 1 ? it.unit.replace(/s$/, '') : it.unit, same = it.unit.toLowerCase().indexOf(it.name.toLowerCase().replace(/s$/, '')) === 0;
+    its.push(fmt(n) + ' ' + u + (same ? '' : ' of ' + it.name.toLowerCase()));
+  });
+  return its;
+}
+/* "2 chickens for Chinika House" */
+function partsText(db, parts) { return (parts || []).map(function (p) { return listWords(itemWords(db, p.q)) + ' for ' + shown(p.name); }).join('; '); }
+function readSentence(db, r) {
+  var out = 'Delivery note ' + r.no + ', ' + dayName(r.date) + ', for ' + centreName(r.centre) + ': ' + listWords(itemWords(db, r.q)) + '.';
+  (r.parts || []).forEach(function (p) { var w = itemWords(db, p.q), one = w.length === 1 && /^1 /.test(w[0]); out += ' Of these, ' + listWords(w) + (one ? ' is' : ' are') + ' for ' + shown(p.name) + '.'; });
+  return out;
+}
+/* the camera, and a photo already taken (from the gallery). The two file inputs (#cam, #gal) live outside the page, see keepInputs():
+   the page is redrawn at every sync, and a photo given to an input that was redrawn while the camera was open is lost. */
