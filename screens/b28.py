@@ -10,7 +10,7 @@ def b28(s):
     rep("function peopleChanged(inc) {\n", "function peopleChanged(inc) {\n  if (S.f.grp === STAFFG) { staffChanged(inc); return; }\n")
     rep("function peopleFlush() {\n", "function peopleFlush() {\n  staffFlush();\n")
     rep("    var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';",
-        "    var keepGrp = S.f && S.f.grp && (centreGroups().indexOf(S.f.grp) >= 0 || S.f.grp === STAFFG) ? S.f.grp : '';")
+        "    var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';")   # beta 1.21: the staff choice is gone
     rep("pk: S.f && S.f.pk ? S.f.pk : '' };", "pk: S.f && S.f.pk ? S.f.pk : '', staff: staffNow(c, d) };")
     # ---- the one-button screen for Seferino (Mauro, 30/11: his hands and movements are difficult, and he reads little). Everything can be
     # understood without reading: one huge target, a sound and a long vibration when the picture is kept, the picture itself on the screen

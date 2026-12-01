@@ -186,7 +186,7 @@ function checkCard(db, c, wide) {
 /* settings: the counts of one day at one centre are taken out (a day counted to try the app, or counted on the wrong day).
    What is saved on that day is shown first; the overview ticks what goes and confirms in a window. The delivery notes are never touched. */
 var RMG = [
-  ['people', 'Plates and kitchen staff', ['people', 'staff'], 'people'],
+  ['people', 'Plates', ['people', 'staff'], 'people'],
   ['menu', 'Menu', ['dmenu', 'menu'], 'food'],
   ['before', 'Quantities', ['dbefore', 'before'], 'scale'],
   ['after', 'Leftovers', ['dafter', 'after'], 'box'],

@@ -94,7 +94,7 @@ function balanceHtml() {
     rows.push([esc(it.name), u.used[it.id] == null ? 'Not counted' : pt, lw]);
   });
   return h3('Balance of the day') + table([['Food'], ['A portion'], ['Left', 1]], rows) +
-    small(u.portions ? plural(u.portions, 'portion', 'portions') + ' cooked: ' + plural(u.base, 'portion', 'portions') + ' eaten (' + ateWords(db, c, S.date, u) + ') + ' + plural(u.leftPortions, 'portion', 'portions') + ' left.' + (u.staff == null ? ' Kitchen staff: not written (Portions).' : '') : 'Count the portions served today to see the food a portion.');
+    small(u.portions ? plural(u.portions, 'portion', 'portions') + ' cooked: ' + plural(u.base, 'portion', 'portions') + ' eaten (' + ateWords(db, c, S.date, u) + ') + ' + plural(u.leftPortions, 'portion', 'portions') + ' left.' + '' : 'Count the portions served today to see the food a portion.');
 }
 function pb0(f, b, au, back) { if (f.nc.pcs) return null; return au === 'portion' ? back : eatNum(f.q.pcs); }
 
@@ -115,7 +115,7 @@ function ppCard(db) {
     ids.map(function (id) { return qRow('pp_' + id, 'Portions with ' + eatItem(db, id).name.toLowerCase(), 'portions', S.f.q['pp_' + id], undefined, 1); }).join(''));
 }
 function cookedCard(db) {
-  return card(h3('Portions cooked today') + '<p class="small muted">All the portions cooked for today: every meal and every place the kitchen cooks for.</p>' +
+  return card(h3('Portions cooked today') + '<p class="small muted">Count all the portions cooked today: every meal, supper and the kitchen staff included, and any food cooked for others.</p>' +
     qRow('pc', 'Portions cooked', 'portions', S.f.q.pc, undefined, 1) + '<div id="pcm">' + cookedMatch(db) + '</div>');
 }
 function cookedMatch(db) {

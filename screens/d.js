@@ -4,7 +4,7 @@ function savedState(p) { return !p ? 'none' : (p.data.skip ? 'skip' : (p.data.do
 function curState() { var saved = eatGet(view(), 'people', S.sess.centre, S.date, S.meal); return S.f.skip ? 'skip' : (S.f.done ? 'done' : (saved || S.pPend || eatPlates({ data: pData() }) ? 'count' : 'none')); }
 function peopleStatus() {
   var saved = eatGet(view(), 'people', S.sess.centre, S.date, S.meal), d = pData(), st = curState(), sv = S.pPend || !samePeople(saved, d) ? ' · saving…' : ' · saved';
-  return peopleStatus0(d, st, sv) + staffLine();
+  return peopleStatus0(d, st, sv);
 }
 function peopleStatus0(d, st, sv) {
   if (st === 'none') return tag('danger', 'Not counted');
@@ -38,8 +38,10 @@ SCREENS.people = function () {
     othersOf(db, c, S.date).map(function (x) { return linkRow('', 'For ' + esc(x.name), x.n + ' plates in the plan of the week · cooked here, not counted', 'data-a="planGo"'); }).join('') +
     (fixedMeals().length ? linkRow('clip', 'Other places cooked for here', 'Chinika, Ukubalula: write them in the plan of the week', 'data-a="planGo"') : '');
   var stf = S.f.grp === STAFFG;
-  var grp = choice('', [''].concat(gs, [STAFFG]).map(function (k) { return { l: esc(k === STAFFG ? 'Kitchen staff' : (k || centreName(c))) + ' <b class="num">' + (k === STAFFG ? (S.f.staff || 0) : k ? (S.f.g[k] || 0) : S.f.n) + '</b>', on: (S.f.grp || '') === k, at: 'data-a="grp" data-g="' + esc(k) + '"' }; }), { aria: 'Who eats', name: 'grp' }) +
-    (stf ? small('Each tap is one person of the kitchen who eats here today. One number for the whole day. Ask every day.') : '');
+  /* beta 1.21 (Mauro, 1/12: "lo staff lo contiamo direttamente nei pasti come tutti"): no choice for the kitchen staff, they are one tap each */
+  stf = false;
+  var grp = !gs.length ? '' : choice('', [''].concat(gs).map(function (k) { return { l: esc(k === STAFFG ? 'Kitchen staff' : (k || centreName(c))) + ' <b class="num">' + (k === STAFFG ? (S.f.staff || 0) : k ? (S.f.g[k] || 0) : S.f.n) + '</b>', on: (S.f.grp || '') === k, at: 'data-a="grp" data-g="' + esc(k) + '"' }; }), { aria: 'Who eats', name: 'grp' }) +
+    '';
   var pks = dayProteins(), pk = curProtein();
   var prot = pks.length > 1 && !stf ? choice('Protein of the portions you count now', pks.map(function (id) { return { l: esc(protName(db, id)) + ' <b class="num" data-pfn="' + id + '">' + ((S.f.pf || {})[id] || 0) + '</b>', on: id === pk, at: 'data-a="prot" data-id="' + id + '"' }; }), { name: 'prot' }) + small('Out of one protein? Switch here and go on counting: each portion counts for the protein chosen.') : '';
   return dayBar() + mealSeg() + grp + prot +

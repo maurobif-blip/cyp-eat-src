@@ -369,9 +369,9 @@ with sync_playwright() as pw:
     p.fill('#q_pr', '50'); p.wait_for_timeout(150); t = p.inner_text('#din'); assert 'Only 50 portions remained for a dinner of 60: 10 missing.' in t, t
     p.fill('#q_pr', '69'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '70'
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
-    b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left. Kitchen staff: not written (Portions).' in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
+    b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     shot(p, '07_after'); tapt(p, 'Save'); p.wait_for_timeout(500)
-    t = body(p); assert '147 g a portion' in t and 'Kitchen staff' in t and 'To write in Portions' in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
+    t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
     assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}}, af
@@ -394,8 +394,8 @@ with sync_playwright() as pw:
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
     assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}}, af
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pr') == '70'; p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(100)
-    # beta 1.18: the kitchen staff is one more choice of who eats, counted with the taps (no card apart)
-    p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); t = body(p); assert 'Kitchen staff today: not counted yet' in t and 'Kitchen staff who ate today' not in t and p.locator('#stn').count() == 0, t[:1500]
+    # beta 1.21 (Mauro, 1/12): the kitchen staff are tapped like everyone: no choice, no count apart
+    p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); t = body(p); assert 'Kitchen staff' not in t and p.locator('#stn').count() == 0 and p.locator('[data-g="#staff"]').count() == 0, t[:1500]
     # beta 1.11 (Letizia): two proteins on the menu (fish, chicken): the protein of the portions counted now
     t = body(p); assert 'Protein of the portions you count now' in t and p.locator('[data-a="prot"]').count() == 2, t[:1500]
     p.locator('[data-a="prot"][data-id="chk"]').click(); p.wait_for_timeout(120); assert 'Chicken: +1' in p.inner_text('.tap')
@@ -406,12 +406,8 @@ with sync_playwright() as pw:
     tapt(p, 'Undo the last one'); tapt(p, 'Undo the last one'); p.wait_for_timeout(3000)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); pl = [e for e in db['entries'] if e['type'] == 'people' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and e['meal'] == 'Lunch' and not e.get('del')][0]['data']
     assert pl['n'] == 124 and 'pf' not in pl, pl
-    p.locator('[data-a="grp"][data-g="#staff"]').click(); p.wait_for_timeout(120); assert 'Kitchen staff: +1' in p.inner_text('.tap') and p.locator('[data-a="prot"]').count() == 0 and p.inner_text('#cnt') == '0'
-    p.locator('.tap').click(); tapt(p, '+5'); p.locator('.tap').click(); tapt(p, 'Undo the last one'); assert p.inner_text('#cnt') == '6' and 'Kitchen staff today: 6' in p.inner_text('#pst')
-    p.wait_for_timeout(2500); assert 'Kitchen staff today: 6 · saved' in p.inner_text('#pst')
-    db = json.loads(urllib.request.urlopen(B + '/__dump').read()); pl = [e for e in db['entries'] if e['type'] == 'people' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and e['meal'] == 'Lunch' and not e.get('del')][0]['data']
-    assert pl['n'] == 124, pl   # the staff taps do not touch the plates
-    p.locator('[data-a="grp"][data-g=""]').click(); p.wait_for_timeout(120); assert p.inner_text('#cnt') == '124' and p.locator('[data-a="prot"]').count() == 2
+    # a staff count written by an older version still counts in the portions eaten
+    p.evaluate("queue({ kind: 'entry', e: { type: 'staff', centre: 'MIN', date: '2026-11-19', meal: '', data: { n: 6 }, by: '', byName: 'test', at: nowIso() } }); render()"); p.wait_for_timeout(1500)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); stf = [e for e in db['entries'] if e['type'] == 'staff' and not e.get('del')]; assert len(stf) == 1 and stf[0]['data'] == {'n': 6} and stf[0]['date'] == '2026-11-19', stf
     shot(p, '05c_staff'); p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(150); t = body(p); assert '143 g a portion' in t, t[:900]   # 30 kg for 210 portions
     # ---- weekly: deliveries, the stock at the end of the week, the balance
@@ -505,7 +501,7 @@ with sync_playwright() as pw:
     p.evaluate("queue({ kind: 'entry', e: { type: 'endweek', centre: 'MIN', date: '2026-11-15', meal: '', data: { q: { mm: 4, chk: 4 } }, by: '', byName: 'Overview', at: nowIso() } }); render()"); p.wait_for_timeout(900)
     ck = p.inner_text('[data-check="MIN"]'); print('CHECK MIN:', ck.replace('\n', ' | '))
     assert 'from the count of Sun 15 Nov' in ck and 'Start 4 + delivered 48 − cooked 21.91 = expected 30.09 · counted 24' in ck and '6.09 chickens short' in ck and '12 kg more' in ck and 'Daily food counted on 1 of 4 days' in ck and 'shows as short' in ck and p.locator('[data-check="MIN"] .cyp-tag--danger').count() == 0, ck
-    t = body(p); mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
+    t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[:300]; mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
     tapt(p, 'Close Minsundu', exact=False); p.wait_for_timeout(200); assert p.locator('#ovsel').count() == 0
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
@@ -602,7 +598,7 @@ with sync_playwright() as pw:
     for i in range(p.locator('[data-a="nc"]').count()): p.locator('[data-a="nc"]').nth(i).click()
     shot(p, '13b_save_and_count'); tapt(p, 'Save and count the portions'); p.wait_for_timeout(400)
     assert 'Tap: +1' in body(p) and 'Lunch · Luigi' in body(p), body(p)[:400]
-    assert p.locator('[data-a="grp"]').count() == 3 and 'Holy Family' in body(p), body(p)[:600]
+    assert p.locator('[data-a="grp"]').count() == 2 and 'Holy Family' in body(p), body(p)[:600]
     p.locator('.tap').click(); p.locator('.tap').click(); p.locator('.tap').click()
     p.locator('[data-a="grp"][data-g="Holy Family"]').click(); tapt(p, '+10'); tapt(p, '+5'); tapt(p, 'Undo the last one')
     assert p.inner_text('#cnt') == '10'
@@ -648,7 +644,7 @@ with sync_playwright() as pw:
     tapt(p, 'Close'); p.wait_for_timeout(300); assert p.inner_text('#modal') == '' and live_keys() == k0
     p.locator('[data-a="rmAsk"]').click(); p.wait_for_timeout(200); tapt(p, 'Yes, remove'); p.wait_for_timeout(1500)
     k1 = live_keys(); assert k1 == [k for k in k0 if k != 'people|LUI|2026-11-19|Lunch'], sorted(set(k0) ^ set(k1))
-    t = body(p).replace('\n', ' '); assert 'Removed from Luigi, Thu 19 Nov: portions and kitchen staff.' in t and 'Lunch: 13 portions' not in t and 'Quantities' in t, t[:900]
+    t = body(p).replace('\n', ' '); assert 'Removed from Luigi, Thu 19 Nov: portions.' in t and 'Lunch: 13 portions' not in t and 'Quantities' in t, t[:900]
     assert p.evaluate("eatGet(view(), 'people', 'LUI', '2026-11-19', 'Lunch')") is None
     shot(p, '29b_remove_day_done')
     # the rest of that day at Luigi goes too; the other centres and the delivery notes stay
