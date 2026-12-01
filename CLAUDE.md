@@ -17,13 +17,14 @@ CYP EAT is the canteen app of the Cicetekelo Youth Project (APJ23, Ndola). This 
 - Photos (beta 1.15): a picture taken on the one-button screen of the Deliveries access is kept on the phone (IndexedDB `cyp-eat-photos`, list in `eat-out`) and sent with `photo_put`; the Google side keeps it in the Drive folder "CYP EAT photos to check"; the office opens it (`inbox_list`, `inbox_read`, `inbox_done`), saves the note with the usual form, and the photo moves to "CYP EAT delivery photos". These actions never write the database.
 - Photo reader (beta 1.19): free Gemini key only, Flash-Lite (`READ_FAST`). The prompt gets each booklet's last number and food (`booklets_`); a quantity written with a leading zero is taken as written (`written`: 06 is six; other digits keep the reader's quantity, in the app's unit); a one-food booklet corrects the food (`bookletFood_`). To measure a change, run `readerTestFast` (or `readerTestGood`) from the Apps Script editor: it reads the last 7 saved notes with a photo and compares, writing nothing. On the free key Flash 3.x is busy (503) or takes minutes; the background reader (`installReader`) is off (`stopReader`); when on, it never takes the script lock. Both readers go through `gemini_`.
 - `build/build.py`: makes `site/` (not in git): page with wordmark and logo inside, `core.js`, `Code.gs`, service worker, icons, fonts and the CYP design system (`build/ds/bundle.css`, `tokens.css`, checked by sha256).
-- `test/`: `core.test.js` (node), `reader.test.js` (node: the photo reader of `Code.gs` with fake Google services; run after the build), `server.js` (fake Google script on port 8765, fake photo reader, `/__now`, `/__dump`, `/__load`), `ui_test.py` (Playwright, clock fixed on Thu 19/11/2026), `look.py` (22 screens at 360 px and the overview at 1280 px).
+- `test/`: `core.test.js` (node), `reader.test.js` (node: the photo reader of `Code.gs` with fake Google services; run after the build), `sw.test.js` (node: the service worker of `site/`, run after the build), `server.js` (fake Google script on port 8765, fake photo reader, `/__now`, `/__dump`, `/__load`), `ui_test.py` (Playwright, clock fixed on Thu 19/11/2026), `look.py` (22 screens at 360 px and the overview at 1280 px).
 
 ## Build and test
 ```
 python3 screens/assemble.py && python3 build/build.py
 node test/core.test.js
 node test/reader.test.js
+node test/sw.test.js              # the service worker of site/: opens from the phone after 3 s when the network hangs
 node test/server.js 8765 &        # restart it before each UI run
 EAT_KEEP=1 python3 test/ui_test.py  # leaves the test database full for look.py
 sed "s/wait_for_timeout(120)/wait_for_timeout(20)/" test/look.py > /tmp/look_fast.py && python3 /tmp/look_fast.py
