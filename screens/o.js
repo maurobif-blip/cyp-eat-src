@@ -2,9 +2,30 @@
    stanno facendo un buon lavoro, come sta andando la gestione, se il cibo sparisce, quanto"). One page, no cover and no chapters: the canteens with a verdict,
    what to check, the food of the week (delivered, plan, taken out, a portion, the fridge), the portions, the last four weeks. A canteen opens its days. */
 var DAYST = { done: ['Done', 'Menu, quantities, portions and leftovers written'], part: ['Part', 'Something not written'], none: ['Nothing', 'Nothing written'], skip: ['Not counted', 'Marked as not counted'], absent: ['Nobody there', 'Nobody of the team at the centre'], today: ['Today', 'Today, not finished yet'], future: ['', 'Still to come'] };
-function dayDots(a) {
-  return '<span class="dgrid" role="img" aria-label="' + esc(a.days.map(function (x) { return WD[eatWeekday(x.date)] + ' ' + (DAYST[x.st][0] || 'to come'); }).join(', ')) + '">' +
-    a.days.map(function (x) { return '<i class="dg dg--' + x.st + '" title="' + esc(dayName(x.date) + ': ' + DAYST[x.st][1]) + '">' + WD[eatWeekday(x.date)].slice(0, 1) + '</i>'; }).join('') + '</span>';
+/* beta 1.29 (Mauro, 1/12: "cliccare sul giorno (T) e si aprono le statistiche del giorno"): a day that has come opens that day of the canteen */
+function dayDots(a, c) {
+  return '<span class="dgrid">' + a.days.map(function (x) {
+    var lab = dayName(x.date) + ': ' + DAYST[x.st][1], open = c && x.st !== 'future';
+    return '<i class="dg dg--' + x.st + (open ? ' dg--go' : '') + '" title="' + esc(lab) + '"' + (open ? ' role="button" tabindex="0" aria-label="' + esc('Open ' + lab) + '" data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"' : ' role="img" aria-label="' + esc(lab) + '"') + '>' + WD[eatWeekday(x.date)].slice(0, 1) + '</i>';
+  }).join('') + '</span>';
+}
+/* one day of one canteen: what was on the menu, the food taken out, the portions of each meal, then the facts of the Daily screen */
+function ovDayCard(db, c, a, d) {
+  var x = a.days.filter(function (y) { return y.date === d; })[0]; if (!x) return '';
+  var nm = '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>', head = h2(nm + ' · ' + esc(dayName(d))), close = btn('Close the day', 'data-a="ovDayClose"', '', 'x');
+  var sk = eatGet(db, 'dskip', c.id, d, '');
+  if (x.st === 'absent') return '<div id="ovday">' + head + banner('', 'Nobody of the team was at the centre' + (sk && sk.byName ? ' (' + esc(sk.byName) + ')' : '') + '. This day has no data.') + close + '</div>';
+  var dm = eatDayMenu(db, c.id, d), b = eatGet(db, 'dbefore', c.id, d, ''), meals = [];
+  c.meals.forEach(function (m) {
+    var fx = eatFixed(db, c.id, m), pd = eatPlanDay(db, c.id, d), p = eatGet(db, 'people', c.id, d, m);
+    if (fx != null) meals.push(m + ' ' + (pd && pd.p && pd.p[m] != null ? pd.p[m] + ' (menu of the week)' : fx + ' (fixed)'));
+    else meals.push(m + ' ' + (p ? (p.data.skip ? 'not counted' : eatPlates(p) + (p.data.done ? '' : ' (counting not finished)')) : 'not counted'));
+  });
+  var kv = [['Written', DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : esc(DAYST[x.st][0])) : '–'],
+    ['Menu', esc(dayMenuText(db, dm)) + (dm.saved ? '' : ' <span class="muted">(menu of the week, not written that day)</span>') + (dm.cook ? ' · head cook ' + esc(dm.cook) : '')],
+    ['Food taken out', sk && sk.data.on ? 'Marked as not counted' : (b ? esc(qtyLine(db, b.data.q, b.data.u)) || '–' : 'Not counted')],
+    ['Portions by meal', esc(meals.join(' · '))]];
+  return '<div id="ovday">' + head + card('<dl class="cyp-kv">' + kv.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' + (sk && sk.data.on ? '' : dayFacts(db, c.id, d, true)), 'data-ovday') + close + '</div>';
 }
 /* beta 1.12 (Mauro, 26/11: "there is always the warning, there's too much alarm"): red and yellow only for what the numbers say (food short in the
    fridge, portions not accounted, above the margin); what is not written yet is grey */
@@ -99,8 +120,8 @@ SCREENS.overview = function () {
     var a = accs[i], nm = '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>';
     var f = fin[i], por = f.days ? nf(Math.round(f.eaten / f.days)) + ' a day, ' + plural(f.days, 'day', 'days') + (f.plan ? ' · ' + Math.round(100 * f.eatenPl / f.plan) + '% of the menu' : '') : '–', una = a.cookedDays ? (a.unacc ? (a.unaccBig ? tag('warn', sg(a.unacc)) : sg(a.unacc)) : '0') : '–';
     var fr = a.fridge ? (a.missing.length ? shortTag(a) : tag('ok', WD[eatWeekday(a.fridge)])) : (a.ended ? 'Not counted' : 'Not yet');
-    rows.push([nm, verdictTag(a), dayDots(a), a.done + ' of ' + a.past, por, una, a.plan ? 'Yes' : 'No', fr]); go.push(openAt(c));
-    cards += '<a href="#" class="cyp-card cyp-card--stack ovc ' + placeClass(c.id) + '" ' + openAt(c) + '><span class="ovc__head">' + nm + verdictTag(a) + goIc() + '</span>' + dayDots(a) +
+    rows.push([nm, verdictTag(a), dayDots(a, c), a.done + ' of ' + a.past, por, una, a.plan ? 'Yes' : 'No', fr]); go.push(openAt(c));
+    cards += '<a href="#" class="cyp-card cyp-card--stack ovc ' + placeClass(c.id) + '" ' + openAt(c) + '><span class="ovc__head">' + nm + verdictTag(a) + goIc() + '</span>' + dayDots(a, c) +
       '<dl class="cyp-kv"><div><dt>Days complete</dt><dd>' + a.done + ' of ' + a.past + '</dd></div><div><dt>Portions a day</dt><dd>' + por + '</dd></div><div><dt>Not accounted</dt><dd>' + una + '</dd></div><div><dt>Fridge</dt><dd>' + fr + '</dd></div></dl></a>';
   });
   out += h2('Canteens this week') + (wide ? card(table([['Canteen'], ['Verdict'], ['Days (Mon to Sun)'], ['Complete', 1], ['Portions a day', 1], ['Not accounted', 1], ['Menu of the week'], ['Fridge']], rows, null, { go: go })) : cards) +
@@ -154,8 +175,8 @@ SCREENS.overview = function () {
     var si = cs.map(function (c) { return c.id; }).indexOf(sel), a = accs[si], c = cs[si];
     var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
     out += '<div id="ovsel">' + h2('<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span> day by day') +
-      card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true })) +
-      planCard(db, cs, sel, wide) + checkCard(db, sel, wide) + btn('Close ' + esc(shown(c.name)), 'data-a="ovAll"', '', 'x') + '</div>';
+      card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) +
+      (S.ovD ? ovDayCard(db, c, a, S.ovD) : '') + planCard(db, cs, sel, wide) + checkCard(db, sel, wide) + btn('Close ' + esc(shown(c.name)), 'data-a="ovAll"', '', 'x') + '</div>';
   }
   return out + '<div class="two">' + btn('Open the delivery notes', 'data-a="go" data-to="deliveries"', '', 'truck') + btn('Export all data in Excel', 'data-a="export"', '', 'down') + '</div>' +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + (S.lastSync ? ' · updated ' + new Date(S.lastSync).toTimeString().slice(0, 5) : '') + '</p>';
@@ -912,8 +933,10 @@ A.ovStart = function () { S.ovOn = true; S.anim = 'next'; render(); window.scrol
 A.ovSec = function (el) { var ids = OVSECS.map(function (x) { return x[0]; }), to = el.getAttribute('data-s'), was = ids.indexOf(S.ovSec || 'plates'); if (ids.indexOf(to) < 0 || ids.indexOf(to) === was) return; S.anim = ids.indexOf(to) < was ? 'prev' : 'next'; S.ovSec = to; render(); window.scrollTo(0, 0); };
 A.ovBack = function () { var ids = OVSECS.map(function (x) { return x[0]; }), was = ids.indexOf(S.ovSec || 'plates'); if (was > 0) { S.ovSec = ids[was - 1]; S.anim = 'prev'; } else S.ovOn = false; render(); window.scrollTo(0, 0); };
 A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render(); };
-A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
-A.ovAll = function () { S.ovC = ''; S.keepScroll = true; render(); };
+A.ovOpen = function (el) { if (S.ovC !== el.getAttribute('data-id')) S.ovD = ''; S.ovC = el.getAttribute('data-id'); S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
+A.ovAll = function () { S.ovC = ''; S.ovD = ''; S.keepScroll = true; render(); };
+A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); S.keepScroll = true; render(); var o = document.getElementById('ovday'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
+A.ovDayClose = function () { S.ovD = ''; S.keepScroll = true; render(); var o = document.getElementById('ovsel'); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'start' }); };
 A.role = function (el) { S.f.role = el.getAttribute('data-r'); S.keepScroll = true; render(); };
 A.nameAdd = function () {
   var nm = (S.f.nn || '').trim(); if (!nm) { S.notice = 'Write the name.'; return render(); }

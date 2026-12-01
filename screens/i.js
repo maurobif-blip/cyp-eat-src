@@ -24,9 +24,9 @@ SCREENS.after = function () {
    the portions remained of each food, when the foods did not remain the same. A food left empty follows the portions remained */
 function foodWord(it) { return it.id === 'mm' ? 'Nshima' : it.name; }
 /* the portions remained of each food, in words: nshima 10, fish 6, vegetables 3 */
-function remFText(db, u) {
+function remFText(db, u, c, d) {
   if (!u.remF) return '';
-  var dm = eatDayMenu(db, S.sess ? S.sess.centre : '', S.date), oth = (dm.meals.Lunch && dm.meals.Lunch.other) || (dm.meals.Dinner && dm.meals.Dinner.other) || 'other';
+  var dm = eatDayMenu(db, c || (S.sess ? S.sess.centre : ''), d || S.date), oth = (dm.meals.Lunch && dm.meals.Lunch.other) || (dm.meals.Dinner && dm.meals.Dinner.other) || 'other';
   return db.items.filter(function (it) { return u.remF[it.id] != null; }).map(function (it) { return esc(foodWord(it).toLowerCase()) + ' ' + u.remF[it.id]; })
     .concat(u.remF[EAT_OTHER] != null ? [esc(oth.toLowerCase()) + ' ' + u.remF[EAT_OTHER]] : []).join(', ');
 }

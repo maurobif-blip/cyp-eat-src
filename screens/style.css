@@ -84,6 +84,8 @@ img.photo.rdimg { max-height: 180px; width: auto; max-width: 100%; display: bloc
 .dg--none { background: transparent; border: 2px solid var(--ink-muted); color: var(--ink-muted); line-height: 18px; }
 .dg--absent, .dg--skip { background: var(--ink-muted); border-color: var(--ink-muted); color: #fff; }
 .dg--today { border: 2px solid var(--blue); color: var(--blue); }
+.dg--go { cursor: pointer; }
+.dg--go:hover, .dg--go:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 p .dg { width: 12px; height: 12px; vertical-align: -1px; font-size: 0; }
 .ovname { display: inline-flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 .ovc { text-decoration: none; color: inherit; gap: var(--space-3); }
@@ -131,3 +133,9 @@ img.photo.rdimg.rdbig { max-height: 70vh; }
 .langpick .cyp-choice__row span { display: inline-flex; align-items: center; gap: var(--space-2); }
 .langpick svg.flag { flex: 0 0 auto; width: 30px; height: 20px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.15); }
 </style>
+
+/* beta 1.29: the wordmark is the way home */
+.eat-home { border: 0; cursor: pointer; font: inherit; line-height: 0; }
+.eat-home:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* beta 1.29: a panel opened from the overview starts below the fixed bar */
+#ovsel, #ovday { scroll-margin-top: 72px; }

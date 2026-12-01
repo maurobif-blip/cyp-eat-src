@@ -174,7 +174,7 @@ document.addEventListener('click', function (ev) {
 });
 /* a table row that opens a record takes Enter and Space like a button */
 document.addEventListener('keydown', function (ev) {
-  var el = ev.target; if ((ev.key !== 'Enter' && ev.key !== ' ') || !el.classList || !el.classList.contains('cyp-tr--link')) return;
+  var el = ev.target; if ((ev.key !== 'Enter' && ev.key !== ' ') || !el.classList || !(el.classList.contains('cyp-tr--link') || el.classList.contains('dg--go'))) return;
   ev.preventDefault(); el.click();
 });
 document.addEventListener('input', function (ev) {

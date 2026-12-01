@@ -151,7 +151,7 @@ with sync_playwright() as pw:
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     assert p.evaluate("backTarget()") == 'snap'
     # the bar holds only the wordmark, the place and the state: Sign out and Comment are under More
-    assert p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2   # beta 1.7: Comment and Change access, no More
+    assert p.locator('.hdr button').count() == 3 and p.locator('.hdr button.eat-home').count() == 1 and p.locator('.hdr button.cyp-appbar__action').count() == 2   # beta 1.7: Comment and Change access, no More
     shot(p, '20_deliver_start')
     # the page is redrawn while the camera is open (a sync): the first photo must not be lost
     # beta 1.8 (butchery, 26/11: reading slow or failing): the form opens at once with the photo; the reading only fills what is empty
@@ -224,9 +224,9 @@ with sync_playwright() as pw:
     t = body(p); assert 'Which centre are you counting for?' in t and 'Holy Family' not in t and 'Last time' not in t, t[:500]  # a place is not a canteen
     tapt(p, 'Minsundu', exact=False)
     assert p.locator('nav').count() == 1 and p.locator('.cal .tod [data-d="2026-11-19"]:checked').count() == 1 and p.locator('.cal [data-d="2026-11-20"]').is_disabled()
-    assert p.inner_text('.cyp-appbar__where') == 'Minsundu, lunch' and p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2 and p.locator('nav a').all_inner_texts() == ['Portions', 'Daily', 'Weekly']
+    assert p.inner_text('.cyp-appbar__where') == 'Minsundu, lunch' and p.locator('.hdr button').count() == 3 and p.locator('.hdr button.cyp-appbar__action').count() == 2 and p.locator('nav a').all_inner_texts() == ['Portions', 'Daily', 'Weekly']
     # the app bar: the wordmark on its plate, the state of the data with its word; nothing wider than the phone
-    assert p.evaluate("(() => { const i = document.querySelector('.cyp-appbar__plate img'); return [i.alt, Math.round(i.getBoundingClientRect().height), i.naturalWidth > 0]; })()") == ['CYP EAT', 28, True] and p.inner_text('.cyp-appbar__sync') in ('Saved', 'Sending')
+    assert p.evaluate("(() => { const i = document.querySelector('.cyp-appbar__plate img'); return [i.closest('button').getAttribute('aria-label'), Math.round(i.getBoundingClientRect().height), i.naturalWidth > 0]; })()") == ['CYP EAT: back to the first page', 28, True] and p.inner_text('.cyp-appbar__sync') in ('Saved', 'Sending')
     assert p.evaluate("document.documentElement.scrollWidth <= window.innerWidth") and p.evaluate("getComputedStyle(document.querySelector('.cyp-appbar')).backgroundColor") == 'rgb(10, 42, 92)'
     assert 'Change the centre' in body(p) and 'Yes, count Thu 19 Nov · Minsundu' in body(p)
     tapt(p, 'Change the centre'); assert 'Which centre are you counting for?' in body(p); p.locator('[data-a="pickCentre"][data-id="MIN"]').click(); p.wait_for_timeout(150)
@@ -519,6 +519,17 @@ with sync_playwright() as pw:
     assert 'Not written yet' in t and 'Luigi' in p.inner_text('[data-gaps]') and p.locator('[data-gaps] .cyp-tag').count() == 0 and 'Short in the fridge' in t and 'Food missing' not in t, t[:2500]
     assert p.locator('.cyp-appbar__plate img').count() == 1 and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     shot(p, '10a_overview')
+    # beta 1.29 (Mauro, 1/12: "cliccare sul giorno (T) e si aprono le statistiche del giorno"): a day of a canteen opens that day, under its days
+    assert p.locator('a.ovc.cyp-c-minsundu .dg--future[data-a]').count() == 0 and p.locator('a.ovc.cyp-c-minsundu .dg--go').count() == 4
+    p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400)
+    dy = p.inner_text('#ovday').lower(); assert p.locator('#ovsel #ovday').count() == 1 and 'minsundu' in dy and 'menu' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
+    shot(p, '10d_overview_day')
+    p.locator('#ovsel tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); assert p.locator('#ovday').count() == 1, body(p)[-1500:]
+    tapt(p, 'Close the day'); p.wait_for_timeout(200); assert p.locator('#ovday').count() == 0 and p.locator('#ovsel').count() == 1
+    # beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark closes the canteen and goes back to the top
+    p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
+    assert p.locator('#ovsel').count() == 0 and p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0
+    p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
     # a canteen opens its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
     t = body(p); assert 'day by day' in t and p.locator('#ovsel').count() == 1 and p.locator('[data-check="MIN"]').count() == 1 and 'Plan of the week' not in t, t[-2500:]

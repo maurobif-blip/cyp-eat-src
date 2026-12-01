@@ -111,7 +111,9 @@ function whereText() { var m = S.sess.mode; return m === 'admin' ? 'Overview' : 
 function topBar() {
   if (!S.sess) return '';
   var st = !S.online ? ['wifioff', 'Offline'] : (S.queue.length ? ['sync', 'Sending'] : ['okc', 'Saved']);
-  return '<header class="hdr"><div class="cyp-appbar cyp-appbar--fixed"><span class="cyp-appbar__plate"><img src="' + LOGO + '" alt="CYP EAT" width="133" height="28"></span><span class="cyp-appbar__where">' + esc(whereText()) + '</span>' +
+  return '<header class="hdr"><div class="cyp-appbar cyp-appbar--fixed">' +
+    /* beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark opens the first page of the access */
+    '<button class="cyp-appbar__plate eat-home" data-a="home" aria-label="CYP EAT: back to the first page"><img src="' + LOGO + '" alt="" width="133" height="28"></button><span class="cyp-appbar__where">' + esc(whereText()) + '</span>' +
     /* Comment: the only button of the bar, before the sync state, one tap from any page (AppBar, 24/11). More > Comment does the same */
     '<button class="cyp-appbar__action" data-a="comment" aria-label="Comment">' + ic('msg') + '</button>' +
     /* beta 1.7 (comment of 26/11 from the overview): back to the page with the three accesses, top right; the More page is gone */
