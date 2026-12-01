@@ -127,6 +127,21 @@ with sync_playwright() as pw:
     hb = p.locator('main [data-a="dvHand"]').bounding_box(); assert hb['height'] >= 0.17 * 740, hb
     bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.40 * 740 and hb['y'] - (bx['y'] + bx['height']) >= 16 and bx['width'] >= 320, bx
     shot(p, '19_snap_start')
+    # beta 1.26 (Mauro, 1/12: Seferino pressed several times): a touch vibrates at once (and clicks on this access); the camera button
+    # says it is opening and takes no second tap until the camera answers
+    p.evaluate("window.__vib = 0; navigator.vibrate = () => { window.__vib++; return true; }")
+    p.evaluate("document.querySelector('main [data-a=dvHand]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))"); assert p.evaluate("window.__vib") >= 1, p.evaluate("[typeof pressSignal, !!document.querySelector('main [data-a=dvHand]'), String(navigator.vibrate).slice(0, 60), window.__vib]")
+    with p.expect_file_chooser() as fc: p.locator('main label.snap-btn').click()
+    p.wait_for_timeout(100); assert 'Opening…' in p.inner_text('main label.snap-btn') and 'is-busy' in p.get_attribute('main label.snap-btn', 'class')
+    p.evaluate("camReset()"); p.wait_for_timeout(100); assert 'Picture' in p.inner_text('main label.snap-btn') and 'is-busy' not in p.get_attribute('main label.snap-btn', 'class')
+    # beta 1.26: a PIN this phone already checked opens at once, even when the Google script is slow; it is checked again behind
+    urllib.request.urlopen(B + '/__slow?ms=4000').read(); signout(p); t0 = time.time()
+    p.locator('[data-a="mode"][data-m="delivery"]').click()
+    for d in '5555': p.locator('.keys button[data-k="%s"]' % d).click()
+    p.locator('.keys button[data-k="ok"]').click(); p.wait_for_timeout(300)
+    assert p.locator('label.snap-btn').count() == 1, body(p)[:300]
+    urllib.request.urlopen(B + '/__slow?ms=0').read(); p.wait_for_timeout(4200)
+    assert p.locator('label.snap-btn').count() == 1   # the check behind said yes: still in
     p.evaluate("go('deliver')"); p.wait_for_timeout(200)
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     # the bar holds only the wordmark, the place and the state: Sign out and Comment are under More

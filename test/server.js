@@ -3,7 +3,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const C = require('../site/core.js');
 const SITE = path.join(__dirname, '../site'), PORT = Number(process.argv[2] || 8765);
 let readerDelay = 0;
-let mem = null, down = false, nowOverride = null, readerKey = '', readerMode = 'ok', inbox = {};
+let mem = null, down = false, slow = 0, nowOverride = null, readerKey = '', readerMode = 'ok', inbox = {};
 const store = { key: () => 'testkey', now: () => nowOverride || new Date().toISOString(), load: () => mem && JSON.parse(JSON.stringify(mem)), save: (d) => { mem = JSON.parse(JSON.stringify(d)); },
   /* a fake photo reader: answers as if the photo were note 28301, 12 bags of mealie meal for Holy Family */
   backupInfo: () => ({ on: true, last: '2026-11-19T00:01:00Z' }),
@@ -41,15 +41,16 @@ http.createServer((req, res) => {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }); return res.end(); }
     let body = ''; req.on('data', (c) => body += c); req.on('end', () => {
       if (down) { req.socket.destroy(); return; }
-      const rq = JSON.parse(body), out = C.eatHandle(rq, store), wait = rq.action === 'read' && rq.kind !== 'plan' ? readerDelay : 0;
+      const rq = JSON.parse(body), out = C.eatHandle(rq, store), wait = Math.max(slow, rq.action === 'read' && rq.kind !== 'plan' ? readerDelay : 0);
       setTimeout(() => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(out)); }, wait);
     }); return;
   }
-  if (req.url === '/__reset') { mem = null; readerKey = ''; readerMode = 'ok'; inbox = {}; res.end('ok'); return; }
+  if (req.url === '/__reset') { mem = null; slow = 0; readerKey = ''; readerMode = 'ok'; inbox = {}; res.end('ok'); return; }
   if (req.url === '/__inbox') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(Object.keys(inbox).map(k => ({ photo: k, at: inbox[k].at, done: inbox[k].done, discarded: !!inbox[k].discarded, bytes: inbox[k].img.length, readN: inbox[k].readN || 0 })))); return; }
   if (req.url.startsWith('/__reader')) { const u = new URL(req.url, 'http://x'); readerMode = u.searchParams.get('mode') || 'ok'; readerDelay = Number(u.searchParams.get('delay')) || 0; res.end('ok'); return; }
   if (req.url.indexOf('/__now?') === 0) { nowOverride = decodeURIComponent(req.url.slice(7)) || null; res.end('ok'); return; }
   if (req.url === '/__down') { down = true; res.end('ok'); return; }
+  if (req.url.startsWith('/__slow')) { slow = Number(new URL(req.url, 'http://x').searchParams.get('ms')) || 0; res.end('ok'); return; }   // beta 1.26: a slow Google script
   if (req.url === '/__up') { down = false; res.end('ok'); return; }
   if (req.url === '/__load' && req.method === 'POST') { let b = ''; req.on('data', (c) => b += c); req.on('end', () => { mem = JSON.parse(b); res.end('ok'); }); return; }
   if (req.url === '/__dump') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(mem)); return; }

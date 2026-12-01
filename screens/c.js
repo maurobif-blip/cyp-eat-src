@@ -49,7 +49,7 @@ SCREENS.pin = function () {
   var dots = ''; for (var i = 0; i < 4; i++) dots += '<i class="' + (i < S.pin.length ? 'f' : '') + '"></i>';
   var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
     if (k === 'del') return btn('Delete', 'data-a="key" data-k="del"');
-    if (k === 'ok') return btn('OK', 'data-a="key" data-k="ok"' + (S.pin.length < 4 || S.busy ? ' disabled' : ''), 'primary');
+    if (k === 'ok') return btn(S.busy ? 'Checking…' : 'OK', 'data-a="key" data-k="ok"' + (S.pin.length < 4 || S.busy ? ' disabled' : ''), 'primary');
     return btn(k, 'data-a="key" data-k="' + k + '"');
   }).join('');
   return backBtn('signin', 'Back') +

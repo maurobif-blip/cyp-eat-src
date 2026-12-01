@@ -54,4 +54,17 @@ answers = [ok({ notes: [{ note_number: '28318', place: 'Luigi', date: '2026-11-3
 r = g.readCall_('QUJD', db, g.READ_FAST, '', '');
 assert.ok(r.ok, JSON.stringify(r)); assert.deepEqual(JSON.parse(JSON.stringify(r.notes[0].q)), { mm: 3 });
 assert.ok(calls[0].body.contents[0].parts[0].text.indexOf('28317 (Mealie meal)') >= 0);
-console.log('reader tests 1.23: all passed');
+// 7. beta 1.26: a sign in does not wait for the lock, unless it has to write; the other writes still take it
+{
+  let locks = 0, saves = 0, mustSave = false;
+  g.LockService = { getScriptLock: () => ({ waitLock: () => { locks++; }, releaseLock: () => {} }) };
+  g.store_ = () => ({ key: () => 'K', load: () => ({}), save: () => { saves++; } });
+  g.reply_ = (x) => x;
+  g.eatHandle = (req, st) => { if (mustSave) st.save({}, null); return { ok: true, action: req.action }; };
+  const post = (action) => g.doPost({ postData: { contents: JSON.stringify({ action, key: 'K' }) } });
+  assert.deepEqual(JSON.parse(JSON.stringify(post('login'))), { ok: true, action: 'login' }); assert.equal(locks, 0); assert.equal(saves, 0);
+  mustSave = true; assert.ok(post('login').ok); assert.equal(locks, 1); assert.equal(saves, 1);   // run again with the lock, saved once
+  mustSave = false; post('entry'); assert.equal(locks, 2);
+  assert.throws(() => g.readOnly_({ save: () => {} }).save(), /needs_lock/);
+}
+console.log('reader tests 1.26: all passed');
