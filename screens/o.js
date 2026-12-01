@@ -325,7 +325,9 @@ SCREENS.snap = function () {
     btn('Write the note by hand', 'data-a="dvHand"', 'block snap-hand', 'pen') +
     snapMarks() +
     '<div class="snap-info" id="snapinfo">' + outState() + '</div>' +
-    (isStandalone() ? '' : (S.installEvt ? btn('Put CYP EAT on this phone', 'data-a="install"', 'block', 'phone') : btn('Put CYP EAT on this phone', 'data-a="installOpen"', 'block', 'phone'))) + '</div>';
+    (isStandalone() ? '' : (S.installEvt ? btn('Put CYP EAT on this phone', 'data-a="install"', 'block', 'phone') : btn('Put CYP EAT on this phone', 'data-a="installOpen"', 'block', 'phone'))) +
+    /* beta 1.27 (Mauro, 1/12): the notes saved today (to see or correct one, and the photos to check), at the bottom, well apart from the two choices */
+    '<div class="snap-more">' + btn('Notes saved today', 'data-a="go" data-to="deliver"', 'block', 'truck') + '</div></div>';
 };
 A.snap = function (el) {
   var f = el.files && el.files[0]; S.camOpen = 0; if (!f) { if (S.scr === 'snap') render(); return; }
@@ -357,7 +359,8 @@ function pressSignal(ev) {
   var t = ev.target && ev.target.closest ? ev.target.closest('button, a, label, [data-a]') : null;
   if (!t || t.disabled || t.getAttribute('aria-disabled') === 'true') return;
   try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
-  if (!S.sess || S.sess.mode !== 'delivery') return;
+  /* the sound: on the Deliveries access, and before entering on a phone that used it last (or while its PIN is typed) (Mauro, 1/12) */
+  if (!(S.sess ? S.sess.mode === 'delivery' : (S.pinMode === 'delivery' || KV.get('lastmode', '') === 'delivery'))) return;
   try { var a = S.audio; if (!a) return; if (a.state === 'suspended') a.resume(); var o = a.createOscillator(), g = a.createGain(); o.type = 'sine'; o.frequency.value = 520; g.gain.setValueAtTime(0.12, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.08); o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.09); } catch (e) {}
 }
 document.addEventListener('pointerdown', pressSignal, { passive: true });
@@ -653,7 +656,7 @@ A.key = function (el) {
   var mode = S.pinMode, st = (view().settings || {})[mode];
   if (!st || !st.salt) { S.msg = mode === 'delivery' && view().settings && view().settings.entry ? 'The overview has not set the deliveries PIN yet.' : 'Open CYP EAT once with internet.'; return render(); }
   var cred = credOf(st.salt, S.pin), pin = S.pin;
-  function enterAs() { S.verif[mode] = sha256('v:' + cred); KV.set('verif', S.verif); S.sess = { mode: mode, cred: cred, nid: '', name: mode === 'delivery' ? 'Deliveries' : '', centre: '' }; KV.set('sess', S.sess); S.pin = ''; S.good = ''; startSession(); }
+  function enterAs() { S.verif[mode] = sha256('v:' + cred); KV.set('verif', S.verif); KV.set('lastmode', mode); S.sess = { mode: mode, cred: cred, nid: '', name: mode === 'delivery' ? 'Deliveries' : '', centre: '' }; KV.set('sess', S.sess); S.pin = ''; S.good = ''; startSession(); }
   /* beta 1.26 (Mauro, 1/12: "il tempo di accesso dopo il login è aumentato", Seferino pressed several times): a PIN this phone has
      already checked with the server opens at once; the server checks it again behind, and a PIN changed in the meantime signs out */
   if (S.verif[mode] && S.verif[mode] === sha256('v:' + cred)) {

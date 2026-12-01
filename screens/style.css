@@ -116,6 +116,8 @@ p .dg { width: 12px; height: 12px; vertical-align: -1px; font-size: 0; }
 .snap-mark svg { width: 40px; height: 40px; }
 .snap-mark.is-sent { color: var(--ok); }
 .snap-mark.is-wait { color: var(--muted, #666); }
+/* beta 1.27: the notes saved today, far from the two choices */
+.snap-more { margin-top: var(--space-6, 32px); }
 .snap-st { margin: 0; display: flex; align-items: center; justify-content: center; gap: var(--space-2); font-size: 1.375rem; font-weight: 700; }
 .snap-ok { color: var(--ok); }
 .snap-ok svg { width: 40px; height: 40px; }

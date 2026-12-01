@@ -54,6 +54,7 @@ function backTarget() {
   /* the pages of the bar are the top: their back is the choice of the day (Enter data), not the page seen before */
   if (navItems().some(function (x) { return x[0] === S.scr; })) return S.sess.mode === 'entry' ? 'day' : '';
   if (S.sess.mode === 'delivery' && S.scr === 'snap') return '';
+  if (S.sess.mode === 'delivery' && S.scr === 'deliver') return 'snap';   /* beta 1.27: the notes saved today, opened from the two choices */
   var h = (S.hist || []).filter(function (x) { return x !== S.scr && SCREENS[x] && ['pin', 'signin', 'name', 'centre'].indexOf(x) < 0; });
   if (h.length) return h[h.length - 1];
   if (S.sess.mode === 'entry' && DAYSCR[S.scr]) return 'day';

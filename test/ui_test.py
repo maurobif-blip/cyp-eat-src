@@ -123,7 +123,7 @@ with sync_playwright() as pw:
     # beta 1.15 (Mauro, 30/11): the Deliveries access opens on one button; the page it had is "Notes"
     t = body(p); assert p.locator('label.snap-btn[aria-label="Take a picture of the note"]').count() == 1 and 'Write the note by hand' in t and 'gallery' not in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
     # beta 1.18 (Mauro, 30/11): the two choices on the screen, picture | by hand, and no tabs
-    assert p.locator('main button').count() == 2 and p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main [data-a="dvHand"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav').count() == 0
+    assert p.locator('main button').count() == 3 and p.locator('main [data-a="go"][data-to="deliver"]').count() == 1 and p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1 and p.locator('main [data-a="dvHand"]').count() == 1 and p.locator('main label.snap-btn[for="cam"]').count() == 1 and p.locator('nav').count() == 0
     hb = p.locator('main [data-a="dvHand"]').bounding_box(); assert hb['height'] >= 0.17 * 740, hb
     bx = p.locator('main label.snap-btn').bounding_box(); assert bx['height'] >= 0.40 * 740 and hb['y'] - (bx['y'] + bx['height']) >= 16 and bx['width'] >= 320, bx
     shot(p, '19_snap_start')
@@ -142,8 +142,11 @@ with sync_playwright() as pw:
     assert p.locator('label.snap-btn').count() == 1, body(p)[:300]
     urllib.request.urlopen(B + '/__slow?ms=0').read(); p.wait_for_timeout(4200)
     assert p.locator('label.snap-btn').count() == 1   # the check behind said yes: still in
-    p.evaluate("go('deliver')"); p.wait_for_timeout(200)
+    # beta 1.27 (Mauro, 1/12): "Notes saved today" at the bottom, well below the two choices; Back comes back to them
+    nb = p.locator('main [data-a="go"][data-to="deliver"]').bounding_box(); assert nb['y'] - (hb['y'] + hb['height']) >= 40, (nb, hb)
+    tapt(p, 'Notes saved today'); p.wait_for_timeout(200)
     t = body(p); assert 'Take a picture of the delivery note' in t and p.inner_text('.cyp-appbar__where') == 'Deliveries', t[:400]
+    assert p.evaluate("backTarget()") == 'snap'
     # the bar holds only the wordmark, the place and the state: Sign out and Comment are under More
     assert p.locator('.hdr button').count() == 2 and p.locator('.hdr button.cyp-appbar__action').count() == 2   # beta 1.7: Comment and Change access, no More
     shot(p, '20_deliver_start')
@@ -751,7 +754,7 @@ with sync_playwright() as pw:
     def inbox(): return json.loads(urllib.request.urlopen(B + '/__inbox').read())
     urllib.request.urlopen(B + '/__reader?mode=ok').read()
     signout(p); p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); p.wait_for_timeout(400)
-    t = body(p); assert p.locator('label.snap-btn').count() == 1 and 'today' not in t and 'still to send' not in t and p.locator('.snap-mark').count() == 0, t[:400]
+    t = body(p); assert p.locator('label.snap-btn').count() == 1 and 'picture today' not in t and 'pictures today' not in t and 'still to send' not in t and p.locator('.snap-mark').count() == 0, t[:400]
     # beta 1.17 (Mauro, 30/11: the Chrome menu of the office phone has no way to put the app on the home screen): its own button, also after "Not now"
     assert p.evaluate("KV.get('installNo', false)") or True
     p.evaluate("KV.set('installNo', true); KV.set('installed', true); render()"); assert p.locator('main [data-a="installOpen"], main [data-a="install"]').count() == 1
