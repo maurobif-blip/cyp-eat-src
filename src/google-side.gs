@@ -38,6 +38,7 @@ function altWords_(it, a) {
 }
 function details_(db, e) {
   var d = e.data || {}, parts = [], id, it;
+  if (e.type === 'dnote') return d.t || '(comment taken out)';
   if (e.type === 'menu') {
     if (d.mm) parts.push(e.meal === 'Breakfast' ? 'Porridge' : 'Nshima');
     if (d.bread) parts.push('Bread');
@@ -73,7 +74,7 @@ function details_(db, e) {
   if (e.type === 'after' && (d.kept != null || d.keptNc)) parts.push('Meals kept for later: ' + (d.keptNc ? 'not counted' : d.kept));
   return parts.join('; ');
 }
-var STEP_ = { menu: 'What we eat', before: 'Quantities before', after: 'Quantities after', skip: 'Food not counted', received: 'Food delivered', endweek: 'End of the week', startweek: 'Start of the week', dmenu: 'What we eat today', dbefore: 'Quantities for today', dafter: 'Leftovers', dskip: 'Food not counted' };
+var STEP_ = { menu: 'What we eat', before: 'Quantities before', after: 'Quantities after', skip: 'Food not counted', received: 'Food delivered', endweek: 'End of the week', startweek: 'Start of the week', dmenu: 'What we eat today', dbefore: 'Quantities for today', dafter: 'Leftovers', dskip: 'Food not counted', dnote: 'Comment of the day' };
 /* after "start clean": the rows of the tests leave the sheets people, food and stock (the header stays; deliveries, log and comments stay) */
 function cleanSheets_() {
   ['people', 'food', 'stock'].forEach(function (name) {

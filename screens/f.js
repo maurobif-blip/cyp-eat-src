@@ -19,7 +19,7 @@ SCREENS.today = function () {
     (left ? stepRow('4', 'Leftovers', a ? 'Saved' : (noAfter ? 'Leftovers not counted. They can still be added.' : 'After the count: what is left at the end of the day'), 'after', state(a, noAfter)) : ''));
   out += card(h3(dayName(d)) + dayFacts(db, c, d), 'data-day');
   /* Daniela, 26/11: undo what was written today, and a day when nobody of the team was at the centre */
-  var any = ['people', 'staff', 'dmenu', 'dbefore', 'dafter', 'dskip'].some(function (t) { return db.entries.some(function (e) { return !e.del && e.type === t && e.centre === c && e.date === d; }); });
+  var any = ['people', 'staff', 'dmenu', 'dbefore', 'dafter', 'dskip', 'dnote'].some(function (t) { return db.entries.some(function (e) { return !e.del && e.type === t && e.centre === c && e.date === d; }); });
   if (d === todayStr() && any) out += btn('Undo the data of today', 'data-a="undoAsk"', 'block', 'undo');
   out += btn('I was not present at the centre ' + (d === todayStr() ? 'today' : 'this day'), 'data-a="absentAsk"', 'no');
   return out;
@@ -35,7 +35,7 @@ function dayFacts(db, c, d, kv) {
   if (u.cookedP != null) { var pp9 = planPortions(db, c, d); lrows.unshift(['Portions cooked', u.cookedP + (pp9 && pp9.tot !== u.cookedP ? ' (menu of the week ' + pp9.tot + (u.cookedWhy ? ': ' + esc(u.cookedWhy) : '') + ')' : '')]);
     if (eatUnacc(u) != null) { var na = eatUnacc(u); lrows.push(['Not accounted (cooked − eaten − left)', na ? tag(na > 0 ? 'warn' : '', plural(na, 'portion', 'portions')) : tag('ok', '0')]); } }
   var lexp = u.remained != null ? null : (u.planned != null && u.base ? u.planned - u.base : null);
-  var all = [['Portions', u.plates == null ? tag('', 'Portions: to do') : u.plates + (u.peopleMissing ? ' (' + plural(u.peopleMissing, 'meal', 'meals') + ' not counted)' : '')]].concat(u.cooked ? [['Cooked for ' + othersWords(db, c, d), u.cooked]] : []).concat(u.staff ? [['Kitchen staff (written apart before 1/12)', u.staff]] : []).concat(rows).concat(lrows).concat(lexp != null && lrows.length && lexp >= 0 ? [['Should be left (menu of the week − ate)', plural(lexp, 'portion', 'portions')]] : []);
+  var all = [['Portions', u.plates == null ? tag('', 'Portions: to do') : u.plates + (u.peopleMissing ? ' (' + plural(u.peopleMissing, 'meal', 'meals') + ' not counted)' : '')]].concat(u.cooked ? [['Cooked for ' + othersWords(db, c, d), u.cooked]] : []).concat(u.staff ? [['Kitchen staff (written apart before 1/12)', u.staff]] : []).concat(rows).concat(lrows).concat(lexp != null && lrows.length && lexp >= 0 ? [['Should be left (menu of the week − ate)', plural(lexp, 'portion', 'portions')]] : []).concat(dayNoteText(db, c, d) ? [['Comment of the day', esc(dayNoteText(db, c, d))]] : []);
   /* on the Daily screen a table; in the overview (kv) label over value, so a phone shows it whole */
   return (kv ? '<dl class="cyp-kv">' + all.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' : table([[''], ['', 1]], all)) +
     (!rows.length && !u.skipped ? small(u.hasBefore ? (u.closed ? 'Count the portions to see the amount a portion.' : 'After the leftovers: the amount a portion.') : 'After the quantities for today: the amount a portion.') : '');

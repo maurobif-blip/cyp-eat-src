@@ -520,9 +520,15 @@ assert.ok(r.results[0].again);
   assert.ok(ent('dbefore', 'NKW', '2026-11-24', '', { q: { mm: 0.25, fsh: 0.75 }, u: { mm: 'unit' } }).ok);
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
   assert.deepEqual([du.leftPortions, du.base, du.portions], [6, 14, 20]);
+  // beta 1.32 (Mauro, 2/12): the comment of the day: one line of text, no meal, at most 600 characters, taken out with the day
+  assert.ok(ent('dnote', 'NKW', '2026-11-24', 'Lunch', { t: '  Not enough for 144 people,\n nothing remained  ', x: 1 }).ok);
+  assert.deepEqual(C.eatGet(db, 'dnote', 'NKW', '2026-11-24', '').data, { t: 'Not enough for 144 people, nothing remained' });
+  assert.ok(ent('dnote', 'MIN', '2026-11-24', '', { t: 'x'.repeat(900) }).ok); assert.equal(C.eatGet(db, 'dnote', 'MIN', '2026-11-24', '').data.t.length, 600);
+  assert.equal(op('entry', { e: { type: 'dnote', centre: 'MIN', date: '2026-11-24', data: { t: 'a' } } }, 'delivery').error, 'rights');
   // undo of the day by who counts: only today, only that centre, not the plan
   assert.equal(op('day_undo', { centre: 'MIN', date: '2026-11-23' }).error, 'fields');
-  const r = op('day_undo', { centre: 'MIN', date: '2026-11-24', byName: 'Daniela' }); assert.ok(r.ok && r.removed === 4, JSON.stringify(r));
+  const r = op('day_undo', { centre: 'MIN', date: '2026-11-24', byName: 'Daniela' }); assert.ok(r.ok && r.removed === 5, JSON.stringify(r));
+  assert.equal(C.eatGet(db, 'dnote', 'MIN', '2026-11-24', ''), null); assert.ok(C.eatGet(db, 'dnote', 'NKW', '2026-11-24', ''));
   assert.equal(C.eatGet(db, 'people', 'MIN', '2026-11-24', 'Lunch'), null); assert.ok(C.eatGet(db, 'people', 'NKW', '2026-11-24', 'Lunch'));
   assert.ok(C.eatGet(db, 'plan', 'MIN', '2026-11-23', ''));
   assert.equal(op('day_undo', { centre: 'NKW', date: '2026-11-24' }, 'delivery').error, 'rights');

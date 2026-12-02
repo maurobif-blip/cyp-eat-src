@@ -17,9 +17,23 @@ SCREENS.after = function () {
       : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
     card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1)) + byFoodCard(db, b) +
     (din != null ? '<div id="din">' + dinnerSplit(din, eatNum(S.f.q.pr)) + '</div>' : '') +
-    '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' +
+    '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' + dayNoteCard() +
     btn('Save', 'data-a="saveAfter"', 'primary block') + skipBtn('after');
 };
+/* beta 1.32 (Mauro, 2/12: "a comment section in the leftovers, so they comment anything unusual at the end of the day, for example
+   Nkwazi didn't have enough to feed 144 people and had no leftovers"): one comment for the day of the centre, saved with the leftovers */
+function dayNoteCard() {
+  return card(field('Anything unusual today? (not required)', 'dn', '<textarea id="dn" class="cyp-input" data-f="dn" maxlength="600" rows="3" placeholder="For example: the food was not enough for everyone, nothing remained">' + esc(S.f.dn || '') + '</textarea>') +
+    small('The office reads it with the numbers of the day.'));
+}
+function dayNoteText(db, c, d) { var n = eatGet(db, 'dnote', c, d, ''); return n && n.data && n.data.t ? n.data.t : ''; }
+/* saved only when it changed; an empty box takes a comment out */
+function saveDayNote() {
+  if (!S.f || S.f.dn == null) return;
+  var t = String(S.f.dn).replace(/\s+/g, ' ').trim(), had = eatGet(view(), 'dnote', S.sess.centre, S.date, '');
+  if (t === dayNoteText(view(), S.sess.centre, S.date) || (!t && !had)) return;
+  saveEntry('dnote', '', { t: t });
+}
 /* beta 1.12 (Letizia, 26/11: "the person encoding has to have the option to encode each meal quantity in portions: ex: 10 nshima, 6 fish, 30 pork"):
    the portions remained of each food, when the foods did not remain the same. A food left empty follows the portions remained */
 function foodWord(it) { return it.id === 'mm' ? 'Nshima' : it.name; }

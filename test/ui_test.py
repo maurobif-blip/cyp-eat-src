@@ -396,7 +396,15 @@ with sync_playwright() as pw:
     p.fill('#q_pr', '69'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '70'
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
     b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
+    # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
+    assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == ''
+    p.fill('#dn', 'Not enough food for 144 people,\nnothing remained')
     shot(p, '07_after'); tapt(p, 'Save'); p.wait_for_timeout(500)
+    dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dnote' and not e.get('del')]
+    assert len(dn) == 1 and dn[0]['data'] == {'t': 'Not enough food for 144 people, nothing remained'} and dn[0]['centre'] == 'MIN', dn
+    assert 'Not enough food for 144 people, nothing remained' in body(p)
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#dn') == 'Not enough food for 144 people, nothing remained'
+    p.locator('main .bk').click(); p.wait_for_timeout(150)
     t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
@@ -503,7 +511,7 @@ with sync_playwright() as pw:
     cm = [c for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == 'Comment from the bubble']; assert len(cm) == 1 and cm[0]['screen'].startswith('people'), cm
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     types = sorted(set(e['type'] for e in db['entries'] if not e.get('del')))
-    assert types == ['dafter', 'dbefore', 'dmenu', 'dskip', 'endweek', 'note', 'people', 'plan', 'staff'], types
+    assert types == ['dafter', 'dbefore', 'dmenu', 'dnote', 'dskip', 'endweek', 'note', 'people', 'plan', 'staff'], types
     assert not any(e['type'] == 'people' and e['meal'] != 'Lunch' for e in db['entries'] if not e.get('del'))
     assert db['comments'][0]['byName'] == 'Anna Test' and db['comments'][0]['screen'] == 'people · Lunch', db['comments'][0]
     # ---- overview
@@ -521,11 +529,12 @@ with sync_playwright() as pw:
     assert p.locator('.cyp-appbar__plate img').count() == 1 and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     shot(p, '10a_overview')
     # beta 1.30 (Mauro, 1/12: "che si aprano più schermate, e quindi vai avanti e indietro"): a day of a canteen is a page of its own (beta 1.29: the day opens from its letter)
+    assert '1 COMMENT' in p.inner_text('a.ovc.cyp-c-minsundu').upper(), p.inner_text('a.ovc.cyp-c-minsundu')   # beta 1.32: the canteen shows its comments of the week
     assert p.locator('a.ovc.cyp-c-minsundu .dg--future[data-a]').count() == 0 and p.locator('a.ovc.cyp-c-minsundu .dg--go').count() == 4
     p.evaluate("window.scrollTo(0, 500)"); p.wait_for_timeout(100); y0 = p.evaluate("window.scrollY"); assert y0 > 0
     p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400)
     assert p.evaluate("S.scr") == 'ovday' and p.evaluate("window.scrollY") == 0 and p.locator('a.ovc').count() == 0 and p.locator('main .bk').count() == 1
-    dy = p.inner_text('main').lower(); assert 'minsundu' in dy and 'thu 19 nov' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
+    dy = p.inner_text('main').lower(); assert 'not enough food for 144 people' in dy and 'minsundu' in dy and 'thu 19 nov' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
     shot(p, '10d_overview_day')
     p.locator('[data-a="ovDayStep"][data-d="-1"]').click(); p.wait_for_timeout(200); assert 'wed 18 nov' in p.inner_text('main h1').lower() and p.locator('[data-a="ovDayStep"][data-d="1"]').count() == 1
     p.go_back(); p.wait_for_timeout(400)   # the Back of the phone: the overview, where it was
@@ -539,6 +548,7 @@ with sync_playwright() as pw:
     assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
     # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
+    assert 'comments of the days' in body(p).lower() and 'Not enough food for 144 people' in body(p)
     t = body(p); assert 'day by day' in t.lower() and p.locator('[data-check="MIN"]').count() == 1 and 'Plan of the week' not in t, t[-2500:]
     ck = p.inner_text('[data-check="MIN"]'); assert 'Start: no count before this week' in ck and 'End: counted Thu 19 Nov' in ck and 'Expected not known: there is no count before this week.' in ck, ck
     p.evaluate("queue({ kind: 'entry', e: { type: 'endweek', centre: 'MIN', date: '2026-11-15', meal: '', data: { q: { mm: 4, chk: 4 } }, by: '', byName: 'Overview', at: nowIso() } }); render()"); p.wait_for_timeout(900)
