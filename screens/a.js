@@ -37,6 +37,7 @@ function ateWords(db, c, d, u) {
   if (u.plates - fx > 0) parts.unshift((u.plates - fx) + ' counted');
   if (u.cooked) parts.push(u.cooked + ' for ' + othersWords(db, c, d));
   if (u.staff) parts.push(u.staff + ' kitchen staff');
+  if (u.given) parts.push(u.given + ' given away');
   return parts.join(' + ');
 }
 /* the leftovers of one food in words: in the unit of use, and in portions of the plan of the day; chicken in pieces */

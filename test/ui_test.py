@@ -417,6 +417,20 @@ with sync_playwright() as pw:
         p.wait_for_timeout(200)
     dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dnote' and not e.get('del')]
     assert len(dn) == 1 and dn[0]['data']['t'].endswith('Gas finished') and p.evaluate("S.scr") == 'today', (dn, p.evaluate("S.scr"))
+    # beta 1.34 (Michelle, Luigi 1/12): portions remained given away count as eaten; not more than what is left after the dinner
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
+    p.fill('#q_gv', '11'); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
+    assert 'The portions given away cannot be more than the 10 portions left after the dinner.' in body(p), body(p)[:600]
+    p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'LEFT FOR ANOTHER DAY 6' in p.inner_text('#din').replace('\n', ' ').upper(), p.inner_text('#din')
+    assert '4 given away' in p.inner_text('#bal') and '6 portions left' in p.inner_text('#bal'), p.inner_text('#bal')
+    tapt(p, 'Save'); p.wait_for_timeout(600)
+    af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
+    assert af.get('gv') == 4 and af['pr'] == 70, af
+    t = body(p); assert 'Given away (children, guard…)' in t and '4 portions' in t, t[:1500]
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4'
+    p.fill('#q_gv', ''); tapt(p, 'Save'); p.wait_for_timeout(600)
+    af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
+    assert 'gv' not in af, af
     t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']

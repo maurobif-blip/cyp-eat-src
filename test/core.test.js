@@ -520,6 +520,13 @@ assert.ok(r.results[0].again);
   assert.ok(ent('dbefore', 'NKW', '2026-11-24', '', { q: { mm: 0.25, fsh: 0.75 }, u: { mm: 'unit' } }).ok);
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
   assert.deepEqual([du.leftPortions, du.base, du.portions], [6, 14, 20]);
+  // beta 1.34 (Michelle, Luigi 1/12): portions remained given away (children, the guard) are eaten, not left; a portion stays the same; not accounted stays the same
+  const na0 = C.eatUnacc(du), mm0 = C.eatPerPlate(du, 'mm');
+  assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 4 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
+  assert.deepEqual([du.given, du.leftPortions, du.base, du.portions, C.eatUnacc(du), C.eatPerPlate(du, 'mm')], [4, 2, 18, 20, na0, mm0]);
+  assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 9 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24'); assert.deepEqual([du.given, du.leftPortions], [6, 0]);
+  assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 0 }).ok); assert.equal(C.eatGet(db, 'dafter', 'NKW', '2026-11-24', '').data.gv, undefined);
+  assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
   // beta 1.32 (Mauro, 2/12): the comment of the day: one line of text, no meal, at most 600 characters, taken out with the day
   assert.ok(ent('dnote', 'NKW', '2026-11-24', 'Lunch', { t: '  Not enough for 144 people,\n nothing remained  ', x: 1 }).ok);
   assert.deepEqual(C.eatGet(db, 'dnote', 'NKW', '2026-11-24', '').data, { t: 'Not enough for 144 people, nothing remained' });

@@ -16,7 +16,10 @@ SCREENS.after = function () {
     (din != null ? '<p>Count the portions remained <strong>after lunch</strong>. The dinner (sapa) eats the portions of the menu of the week; what is beyond is left for another day.</p>'
       : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
     card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1)) + byFoodCard(db, b) +
-    (din != null ? '<div id="din">' + dinnerSplit(din, eatNum(S.f.q.pr)) + '</div>' : '') +
+    /* beta 1.34 (Michelle, Luigi 1/12): the portions remained given to eat today are not wasted */
+    card(qRow('gv', din != null ? 'Of the portions left after the dinner, given away today' : 'Of these, given away today', 'portions', S.f.q.gv, undefined, 1) +
+      small('Given to eat today, for example to the children or the guard of the night. They count as eaten, not as left.')) +
+    (din != null ? '<div id="din">' + dinnerSplit(din, eatNum(S.f.q.pr), eatNum(S.f.q.gv)) + '</div>' : '') +
     '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' + dayNoteCard() +
     btn('Save', 'data-a="saveAfter"', 'primary block') + skipBtn('after');
 };
@@ -78,8 +81,8 @@ function dinnerPlanned(db, c, d) {
   var pf = planOrFixed(db, c, d, 'Dinner'); return pf[0] == null ? null : pf[0];
 }
 /* Daniela, 26/11: "for Minsundu please spotlight with a nice visual the portions counted for the dinner" */
-function dinnerSplit(din, pr) {
-  var eat = pr == null ? null : Math.min(din, pr), left = pr == null ? null : pr - eat;
+function dinnerSplit(din, pr, gv) {
+  var eat = pr == null ? null : Math.min(din, pr), left = pr == null ? null : pr - eat; if (left != null && gv > 0) left -= Math.min(gv, left);
   return '<div class="dinsplit" aria-label="The portions remained after lunch">' +
     '<div class="cyp-stat"><span class="cyp-stat__label label-caps">Remained after lunch</span><span class="cyp-stat__figure figure num">' + (pr == null ? '–' : pr) + '</span><span class="cyp-stat__note">portions counted</span></div>' +
     '<div class="cyp-stat din"><span class="cyp-stat__label label-caps">Dinner (sapa)</span><span class="cyp-stat__figure figure num">' + din + '</span><span class="cyp-stat__note">portions of the menu of the week</span></div>' +
@@ -93,7 +96,7 @@ function balanceHtml() {
   if (pr == null) u = eatDayUse(db, c, S.date);
   else {
     var fake = { type: 'dafter', centre: c, date: S.date, meal: '', key: eatKey('dafter', c, S.date, ''), data: { pr: Math.max(0, Math.round(pr)), q: {}, nc: {}, u: {} } };
-    if (prf) fake.data.prf = prf;
+    if (prf) fake.data.prf = prf; var gv0 = eatNum(S.f.q.gv); if (gv0 > 0) fake.data.gv = Math.round(gv0);
     u = eatDayUse({ rev: db.rev, settings: db.settings, names: db.names, centres: db.centres, items: db.items, entries: db.entries.concat([fake]) }, c, S.date);
   }
   if (u.remained == null) return h3('Balance of the day') + small('Write the portions remained to see the food a portion and the food left.');
