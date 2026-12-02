@@ -148,4 +148,14 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .ovfr__name { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
 .ovfr__wk { display: flex; gap: var(--space-2, 8px); align-items: center; flex-wrap: wrap; }
 .ovfr__wk .muted { min-width: 80px; }
+.ovfold { border-top: 1px solid var(--line); margin-top: var(--space-2); }
+.ovfold__h { margin: 0; }
+.ovfold__b { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: var(--touch-min); padding: var(--space-3) 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.ovfold__t { flex: 1 1 auto; min-width: 0; }
+.ovfold__n { flex: 0 1 auto; font-size: 0.875rem; font-weight: 400; color: var(--ink-muted); text-align: right; }
+.ovfold__ic { flex: none; transform: rotate(90deg); transition: transform .2s; }
+.ovfold.is-open .ovfold__ic { transform: rotate(-90deg); }
+.ovfold__b:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.ovfold__body { padding-bottom: var(--space-3); }
+@media (prefers-reduced-motion: reduce) { .ovfold__ic { transition: none; } }
 </style>

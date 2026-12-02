@@ -564,6 +564,15 @@ with sync_playwright() as pw:
     t = body(p); assert 'Canteens this week' in t and 'To check' in t and 'Food this week' in t and 'Last four weeks' in t and p.locator('[data-a="ovStart"]').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:900]
     assert p.locator('.ovtiles a.ovlink[data-to="deliveries"]').count() >= 1 and p.locator('a.ovc').count() == 4 and p.locator('a.ovc.cyp-c-minsundu .dg').count() == 7, p.locator('a.ovc').count()
     mn = p.text_content('a.ovc.cyp-c-minsundu'); assert 'Minsundu' in mn and 'To check' in mn and 'Days complete' not in mn and 'Not accounted-35' in mn, mn
+    # beta 1.40 (Mauro, 2/12: "too much in just one screen... a drop down, except the canteens this week, on top"): the canteens first, the rest closed until its title is pressed; what is open stays open
+    t = body(p); assert t.find('Canteens this week') < t.find('Fridge count') < t.find('What the counts say'), t[:600]
+    assert p.locator('.ovfold').count() >= 5 and p.locator('.ovfold__body').count() == 0 and p.locator('.ovfold__b[aria-expanded="true"]').count() == 0, p.locator('.ovfold__body').count()
+    assert 'Mealie meal a portion' not in t and p.locator('[data-fold="check"] .cyp-tag').count() == 1, t[t.find('To check'):][:200]
+    p.locator('.ovfold__b[data-k="usage"]').click(); p.wait_for_timeout(200)
+    assert p.locator('.ovfold__b[data-k="usage"]').get_attribute('aria-expanded') == 'true' and 'Mealie meal a portion' in body(p) and p.evaluate("document.activeElement.getAttribute('data-k')") == 'usage'
+    p.locator('.ovfold__b[data-k="fridge"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.wait_for_timeout(200)
+    p.evaluate("render()"); assert p.locator(".ovfold__body").count() == 2 and p.evaluate("JSON.parse(localStorage.getItem('eat-ovopen')).fridge") is True and p.locator("[data-fold=\"weeks\"] .ovfold__body").count() == 0
+    p.locator(".ovfold__b[data-k=\"check\"]").click(); p.locator(".ovfold__b[data-k=\"gaps\"]").click(); p.wait_for_timeout(200); t = body(p)
     assert p.locator('a.ovc.cyp-c-minsundu .dg--done').count() == 1 and p.locator('a.ovc.cyp-c-minsundu .dg--future').count() == 3, p.evaluate("[...document.querySelectorAll('a.ovc.cyp-c-minsundu .dg')].map(x => x.className).join(' ')")
     assert 'days not complete' in t and 'fridge' in t and 'Holy Family' not in p.text_content('a.ovc.cyp-c-luigi'), t[:2000]
     # beta 1.12 (Mauro, 26/11: "there is always the warning, there's too much alarm"): what is not written is grey and apart; colour only for what the numbers say

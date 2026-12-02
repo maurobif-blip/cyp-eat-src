@@ -50,7 +50,7 @@ function fridgeCard(db, cs, mon, t, wide) {
   /* on a phone one line for each canteen, the two weeks under its name (a table of three columns did not fit) */
   var body = wide ? table([['Canteen'], ['This week'], ['Last week']], list.map(function (x) { return [ovName(x.c), x.now, x.before]; }), null, { go: list.map(at) })
     : list.map(function (x) { return '<a href="#" class="ovfr" ' + at(x) + '><span class="ovfr__name">' + ovName(x.c) + goIc() + '</span><span class="ovfr__wk"><span class="muted">This week</span> ' + x.now + '</span><span class="ovfr__wk"><span class="muted">Last week</span> ' + x.before + '</span></a>'; }).join('');
-  return h2('Fridge count') + card(body) + small('A food short counts above 10% of what was expected (the canteens have no scale). Open a canteen to see each food.');
+  return card(body) + small('A food short counts above 10% of what was expected (the canteens have no scale). Open a canteen to see each food.');
 }
 /* beta 1.32: the comments of the days of a canteen in the week shown */
 function weekNotes(db, c, a) { return a.days.map(function (x) { return { date: x.date, t: dayNoteText(db, c.id, x.date) }; }).filter(function (n) { return n.t; }); }
@@ -133,8 +133,17 @@ function usageCard(db, cs, accs, mon, today, wide) {
   function kv(list) { return '<dl class="cyp-kv">' + list.map(function (x) { return '<div><dt>' + x[0] + '</dt><dd>' + x[1] + '</dd></div>'; }).join('') + '</dl>'; }
   var cards = card(h3('Portions') + kv(shownCs.map(function (c) { var P = port[c.id]; return [esc(shown(c.name)), nf(Math.round(P.eaten / P.days)) + ' a day, ' + plural(P.days, 'day', 'days') + (P.cooked ? ' · ' + pct(P.left, P.cooked) + ' left · ' + pct(P.unacc, P.cooked) + ' not accounted' : '')]; }))) +
     ids.map(function (k) { return card(h3(esc(eatItem(db, k).name) + ' a portion') + kv(shownCs.filter(function (c) { return use[c.id].food[k]; }).map(function (c) { return [esc(shown(c.name)), per(c, k)]; }))); }).join('');
-  return h2('What the counts say') + (wide ? card(table(head, rows)) : cards) +
+  return (wide ? card(table(head, rows)) : cards) +
     small('The 4 weeks up to ' + dayName(shownTo) + ' (a day counts once it is over or complete). A portion: the food taken out ÷ the portions that ate it, on the days with both counted (a day with two proteins counts only when the portions of each are counted) (dinner and other places from the menu of the week when they are not counted). Portions left and not accounted: share of the portions cooked, on the days with the portions cooked and the leftovers written.');
+}
+/* beta 1.40 (Mauro, 2/12: "too much in just one screen... a drop down, except the canteens this week, on top"): each section after
+   the canteens opens and closes with its title; a line in the title says what is inside; what is open is kept on this phone */
+var OVOPEN = KV.get('ovopen', {});
+function fold(k, t, note, body) {
+  var open = !!OVOPEN[k];
+  return '<section class="ovfold' + (open ? ' is-open' : '') + '" data-fold="' + k + '"><h2 class="heading-3 ovfold__h"><button type="button" class="ovfold__b" data-a="ovFold" data-k="' + k + '" aria-expanded="' + open + '"' + (open ? ' aria-controls="fold-' + k + '"' : '') + '>' +
+    '<span class="ovfold__t">' + t + '</span>' + (note ? '<span class="ovfold__n">' + note + '</span>' : '') + '<svg class="cyp-icon ovfold__ic" viewBox="0 0 24 24" aria-hidden="true">' + IC.next + '</svg></button></h2>' +
+    (open ? '<div class="ovfold__body" id="fold-' + k + '">' + body + '</div>' : '') + '</section>';
 }
 SCREENS.overview = function () {
   var db = view(), cs = canteens(db), wide = WIDE.matches, t = todayStr(), mon = S.week;
@@ -151,7 +160,6 @@ SCREENS.overview = function () {
   out += '<div class="cyp-tiles ovtiles">' +
     '<a href="#" class="cyp-stat ovlink" data-a="go" data-to="deliveries"><span class="cyp-stat__label label-caps">Delivery notes ' + goIc() + '</span><span class="cyp-stat__figure figure num" data-count="' + notes.length + '">' + nf(notes.length) + '</span><span class="cyp-stat__note">' + (gaps.length ? 'numbers not saved: ' + esc(gapsText(gaps)) : 'this week') + '</span></a>' +
     (inboxCount() ? '<a href="#" class="cyp-stat ovlink" data-a="go" data-to="deliveries"><span class="cyp-stat__label label-caps">Photos ' + goIc() + '</span><span class="cyp-stat__figure figure num" data-count="' + inboxCount() + '">' + nf(inboxCount()) + '</span><span class="cyp-stat__note">open the photos' + goIc() + '</span></a>' : '') + '</div>';
-  out += fridgeCard(db, cs, mon, t, wide);
   /* the canteens: a verdict, the days, the portions, the fridge */
   var rows = [], go = [], cards = '';
   cs.forEach(function (c, i) {
@@ -164,17 +172,21 @@ SCREENS.overview = function () {
   });
   out += h2('Canteens this week') + (wide ? card(table([['Canteen'], ['Verdict'], ['Days (Mon to Sun)'], ['Portions a day', 1], ['Not accounted', 1], ['Menu of the week'], ['Fridge']], rows, null, { go: go })) : cards) +
     small('<i class="dg dg--done"></i> complete · <i class="dg dg--part"></i> part written · <i class="dg dg--none"></i> nothing written · <i class="dg dg--absent"></i> nobody there or not counted. Portions a day: the average of the days counted (counted + dinner and other places of the menu of the week), and against the menu of the week on the same days. ' + UNACC_TXT + ' In colour only above the margin: food short in the fridge over 10% of what passed through the store (20% when counted "about"), portions not accounted over 5% of the portions cooked.');
-  out += usageCard(db, cs, accs, mon, t, wide);
+  var shortN = accs.filter(function (a) { return a.fridge && a.missing.length; }).length, frNot = accs.filter(function (a) { return !a.fridge; }).length;
+  out += fold('fridge', 'Fridge count', shortN ? tag('warn', plural(shortN, 'canteen', 'canteens') + ' short') : (frNot ? plural(frNot, 'canteen', 'canteens') + ' not counted' : tag('ok', 'Counted')), fridgeCard(db, cs, mon, t, wide));
   /* what to check: the findings; then, in grey, what is not written yet */
   var ck = accChecks(db, cs, accs);
   var byC = cs.map(function (c) { return ck.filter(function (x) { return x[1].id === c.id; }); });
-  out += h2('To check') + (ck.length ? list(cs.map(function (c, i) {
+  var ckHtml = (ck.length ? list(cs.map(function (c, i) {
     var xs = byC[i]; if (!xs.length) return '';
     var tg = xs[0][0] === 0 ? tag('danger', 'Food missing') : tag('warn', 'Check');
     return row('', '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>', '<ul class="ovck">' + xs.map(function (x) { return '<li class="ovck--' + x[0] + '">' + x[2].replace(esc(shown(c.name)) + ': ', '').replace(esc(shown(c.name)) + ', ', '') + '</li>'; }).join('') + '</ul>', '', tg);
   }).join('')) : '<p class="muted" data-nock>Nothing to check in what is written so far.</p>');
+  out += fold('check', 'To check', ck.length ? tag('warn', plural(byC.filter(function (x) { return x.length; }).length, 'canteen', 'canteens')) : 'Nothing', ckHtml);
   var gapRows = cs.map(function (c, i) { var g = accGaps(accs[i]); return g.length ? row('', '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>', esc(g.join(' · '))) : ''; }).join('');
-  if (gapRows) out += h2('Not written yet') + '<div data-gaps>' + list(gapRows) + '</div>' + small('Not a finding: without these the canteen cannot be judged. Food taken out on a day not written is not explained.');
+  var gapN = cs.filter(function (c, i) { return accGaps(accs[i]).length; }).length;
+  if (gapRows) out += fold('gaps', 'Not written yet', plural(gapN, 'canteen', 'canteens'), '<div data-gaps>' + list(gapRows) + '</div>' + small('Not a finding: without these the canteen cannot be judged. Food taken out on a day not written is not explained.'));
+  out += fold('usage', 'What the counts say', 'the last 4 weeks', usageCard(db, cs, accs, mon, t, wide));
   /* the food of the week, canteen by canteen: what came in, what the menu asked, what was taken out, a portion, the fridge */
   var frows = [], fgo = [], fphone = '';
   cs.forEach(function (c, i) {
@@ -188,8 +200,8 @@ SCREENS.overview = function () {
     });
     if (lines) fphone += h3('<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>') + list(lines);
   });
-  out += h2('Food this week') + small('Delivered: the delivery notes. Menu: the menu of the week, on the days written so far. Taken out: the daily counts. Fridge: start + delivered − cooked = expected, then the count. A minus is food that is not there; it is in colour above the margin.') +
-    (frows.length ? (wide ? card(table([['Canteen'], ['Food'], ['Delivered', 1], ['Menu', 1], ['Taken out', 1], ['A portion', 1], ['Fridge'], ['Difference', 1]], frows, null, { go: fgo, dense: true })) : card(fphone)) : '<p class="muted">No food delivered or counted this week.</p>');
+  out += fold('food', 'Food this week', '', small('Delivered: the delivery notes. Menu: the menu of the week, on the days written so far. Taken out: the daily counts. Fridge: start + delivered − cooked = expected, then the count. A minus is food that is not there; it is in colour above the margin.') +
+    (frows.length ? (wide ? card(table([['Canteen'], ['Food'], ['Delivered', 1], ['Menu', 1], ['Taken out', 1], ['A portion', 1], ['Fridge'], ['Difference', 1]], frows, null, { go: fgo, dense: true })) : card(fphone)) : '<p class="muted">No food delivered or counted this week.</p>'));
   /* a portion, canteen against canteen: the same food should give about the same portion */
   var prow3 = [];
   db.items.forEach(function (it) {
@@ -197,7 +209,7 @@ SCREENS.overview = function () {
     if (!got.length) return; var avg = got.reduce(function (s, x) { return s + x; }, 0) / got.length;
     prow3.push([esc(it.name)].concat(v.map(function (x) { return x == null ? '–' : (got.length > 1 && x > avg * 1.25 ? tag('warn', useWords(it, x)) : useWords(it, x)); })));
   });
-  if (prow3.length) out += h2('A portion, canteen by canteen') + small('The food taken out for one portion this week. In yellow: a quarter or more above the other canteens.') + card(table([['Food']].concat(cs.map(function (c) { return [esc(shown(c.name)), 1]; })), prow3, null, { dense: true }));
+  if (prow3.length) out += fold('portion', 'A portion, canteen by canteen', '', small('The food taken out for one portion this week. In yellow: a quarter or more above the other canteens.') + card(table([['Food']].concat(cs.map(function (c) { return [esc(shown(c.name)), 1]; })), prow3, null, { dense: true })));
   /* the last four weeks */
   var wk = [-21, -14, -7, 0].map(function (o) { return eatAddDays(mon, o); }), trows = [];
   cs.forEach(function (c) {
@@ -207,7 +219,7 @@ SCREENS.overview = function () {
       return a.done + '/' + a.past + ' days · ' + nf(a.eaten) + ' portions' + (a.missing.length ? ' · ' + shortTag(a) : (a.fridge ? ' · fridge ok' : ' · no fridge count'));
     })));
   });
-  out += h2('Last four weeks') + card(table([['Canteen']].concat(wk.map(function (w) { return ['Week of ' + dmy(w).slice(0, 5)]; })), trows, null, { dense: true }));
+  out += fold('weeks', 'Last four weeks', '', card(table([['Canteen']].concat(wk.map(function (w) { return ['Week of ' + dmy(w).slice(0, 5)]; })), trows, null, { dense: true })));
   return out + '<div class="two">' + btn('Open the delivery notes', 'data-a="go" data-to="deliveries"', '', 'truck') + btn('Export all data in Excel', 'data-a="export"', '', 'down') + '</div>' +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + (S.lastSync ? ' · updated ' + new Date(S.lastSync).toTimeString().slice(0, 5) : '') + '</p>';
 };
@@ -976,6 +988,10 @@ A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render();
 A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); };
 A.ovAll = function () { S.ovC = ''; go('overview'); };
 A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
+A.ovFold = function (el) {
+  var k = el.getAttribute('data-k'); OVOPEN[k] = !OVOPEN[k]; KV.set('ovopen', OVOPEN); render();
+  var b = document.querySelector('.ovfold__b[data-k="' + k + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {}
+};
 A.ovFridge = function (el) { S.ovC = el.getAttribute('data-id'); S.week = el.getAttribute('data-w'); go('ovcentre'); };
 A.ovDayStep = function (el) { S.ovD = eatAddDays(S.ovD, Number(el.getAttribute('data-d'))); render(); window.scrollTo(0, 0); };
 A.role = function (el) { S.f.role = el.getAttribute('data-r'); S.keepScroll = true; render(); };

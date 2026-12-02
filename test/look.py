@@ -66,6 +66,8 @@ with sync_playwright() as pw:
     # the overview on a computer: the pages in the second row of the bar, the three numbers in a row, a table for the plates
     ctx = br.new_context(viewport={'width': 1280, 'height': 800}); ctx.add_init_script(CLOCK); p = ctx.new_page()
     p.goto(B + '/?db=' + code); p.wait_for_timeout(900); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(900)
+    # beta 1.40: the sections after the canteens are closed; open them all for the picture
+    while p.locator('.ovfold__b[aria-expanded="false"]').count(): p.locator('.ovfold__b[aria-expanded="false"]').first.click(); p.wait_for_timeout(100)
     assert p.locator('.cyp-nav:not(.cyp-nav--chapters) a').count() == 2 and p.locator('.cyp-nav--chapters').count() == 0 and p.locator('.cyp-tabbar').count() == 0 and p.locator('.ovtiles .cyp-stat').count() >= 1 and p.locator('.cyp-table').count() >= 3 and p.evaluate("document.querySelector('main').offsetWidth") == 1200
     p.screenshot(path='/tmp/look_computer_overview.png', full_page=True)
     p.locator('tr[data-a="ovOpen"][data-id="MIN"]').first.click(); p.wait_for_timeout(600); assert p.locator('[data-check="MIN"] .cyp-table').count() == 1
