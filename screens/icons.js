@@ -91,14 +91,19 @@ function sync() {
   qFresh();
   if (!S.sess) return sendOthers();
   S.syncing = true;
-  var ops = S.queue.filter(qMine).slice(0, 40), sent = {};
+  /* beta 1.37: changes made before a PIN change of this access go first, with the PIN they were made with (the Overview changing its own PIN);
+     the next ones with the PIN of now */
+  var mine = S.queue.filter(qMine), c0 = (mine[0] && mine[0].qcred) || S.sess.cred, ops = [], sent = {};
+  for (var qi = 0; qi < mine.length && ops.length < 40; qi++) { if ((mine[qi].qcred || S.sess.cred) !== c0) break; ops.push(mine[qi]); }
   ops.forEach(function (o) { sent[o.id] = 1; });
   var full = S.fullNext;
   /* beta 1.36: a request that never answers (weak network, Ndola 2/12) gives up after SYNC_MS; before, it left S.syncing on and nothing
      more was sent until the app was opened again. A change sent twice is harmless: each one has its id and its key */
-  return post({ action: 'sync', mode: S.sess.mode, cred: S.sess.cred, since: full || !S.server ? 0 : S.server.rev || 0, ops: ops }, window.SYNC_MS || 60000).then(function (res) {
+  return post({ action: 'sync', mode: S.sess.mode, cred: c0, since: full || !S.server ? 0 : S.server.rev || 0, ops: ops }, window.SYNC_MS || 60000).then(function (res) {
     S.syncing = false; S.online = true; S.slowNet = false;
     if (!res || !res.ok) {
+      /* the PIN those changes were made with is not valid any more: they go once more with the PIN of now (one try, no lock) */
+      if (res && res.error === 'pin' && c0 !== S.sess.cred) { qFresh(); S.queue.forEach(function (o) { if (sent[o.id]) o.qcred = S.sess.cred; }); KV.set('queue', S.queue); setTimeout(sync, 200); return; }
       if (res && (res.error === 'pin' || res.error === 'empty')) { signOut('The PIN has changed. Sign in again.'); }
       else if (res && res.error === 'locked') S.notice = 'Too many wrong PINs. Wait one minute.';
       /* beta 1.37: any other answer of the database is said, not left as "Sending" for ever */
@@ -140,13 +145,17 @@ function refusedSay(bad) {
 /* beta 1.37: the changes of another access or another link, sent with their own access, without taking anything back */
 function sendOthers() {
   if (S.othersBusy || !navigator.onLine) return Promise.resolve();
-  var rest = qFresh().filter(function (o) { return !qMine(o) && o.qcred && linkCfg(o.qdb); }); if (!rest.length) return Promise.resolve();
+  var stuck = KV.get('qstuck', {});
+  var rest = qFresh().filter(function (o) { return !qMine(o) && o.qcred && linkCfg(o.qdb) && !stuck[(o.qdb || '') + '|' + o.mode + '|' + o.qcred]; }); if (!rest.length) return Promise.resolve();
   /* one database and one access at a time, with the newest PIN this phone has for that access */
   var o0 = rest[0], cfg = linkCfg(o0.qdb), all = rest.filter(function (o) { return (o.qdb || '') === (o0.qdb || '') && o.mode === o0.mode; }), cred = all[all.length - 1].qcred, grp = all.slice(0, 40), sent = {};
   grp.forEach(function (o) { sent[o.id] = 1; });
   S.othersBusy = true;
   return post({ action: 'sync', mode: o0.mode, cred: cred, since: 1e15, ops: grp }, window.SYNC_MS || 60000, cfg).then(function (res) {
     S.othersBusy = false;
+    /* beta 1.37 (QA): the PIN of that access changed: never tried again from here (each try counted as a wrong PIN and locked the access
+       for everyone); the changes go when that access signs in again on this phone */
+    if (res && res.error === 'pin') { stuck[(o0.qdb || '') + '|' + o0.mode + '|' + cred] = 1; KV.set('qstuck', stuck); bgRender(); return setTimeout(sendOthers, 200); }
     if (!res || !res.ok) return;   /* tried again at the next round (every 30 s, and when the internet comes back) */
     var bad = (res.results || []).filter(function (r) { return !r.ok; }); if (bad.length) refusedSay(bad);
     qFresh(); S.queue = S.queue.filter(function (o) { return !sent[o.id]; }); KV.set('queue', S.queue); changed(); bgRender();

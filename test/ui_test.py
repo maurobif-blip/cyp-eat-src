@@ -918,11 +918,11 @@ with sync_playwright() as pw:
         return [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == t and e['centre'] == c and (not m or e['meal'] == m) and not e.get('del')]
     ctx.set_offline(True); urllib.request.urlopen(B + '/__down').read()
     q.evaluate("saveEntry('staff', '', { n: 4 }, '2026-11-19')"); q.wait_for_timeout(300); assert q.evaluate("S.queue.length") == 1
-    signout(q); t = body(q); assert '1 change made on this ' in t and 'is waiting for internet. It goes by itself, with the access that made it.' in t, t[:1200]
+    signout(q); t = body(q); assert '1 change made on this ' in t and 'is waiting to be sent. It goes by itself, with the access that made it.' in t, t[:1200]
     ctx.set_offline(False); urllib.request.urlopen(B + '/__up').read()
     q.evaluate("window.dispatchEvent(new Event('online'))"); q.wait_for_timeout(2500)
     st = live('staff', 'NKW'); assert len(st) == 1 and st[0]['data']['n'] == 4 and st[0]['mode'] == 'entry', st   # sent signed out, as Enter data
-    assert q.evaluate("S.queue.length") == 0 and 'waiting for internet' not in body(q)
+    assert q.evaluate("S.queue.length") == 0 and 'waiting to be sent' not in body(q)
     # signed out offline again, then Deliveries signs in: the change of Enter data is not refused (Deliveries signed in once with internet before)
     q.locator('[data-a="mode"][data-m="delivery"]').click(); pin(q, '5555'); q.wait_for_timeout(300); signout(q)
     q.locator('[data-a="mode"][data-m="entry"]').click(); pin(q, '1234'); q.wait_for_timeout(300)
@@ -951,6 +951,16 @@ with sync_playwright() as pw:
     urllib.request.urlopen(B + '/__up').read(); q2.evaluate("window.dispatchEvent(new Event('online'))"); q2.wait_for_timeout(3000)
     cm = [c['text'] for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == 'before the other link 1.37']
     assert cm == ['before the other link 1.37'] and q2.evaluate("KV.get('queue', []).length") == 0, cm
+    # a change waiting with a PIN that changed (QA 2/12): tried once only, never again, so the access is not locked for everyone; it goes when that access signs in with the new PIN
+    q3 = ctx.new_page(); q3.on('pageerror', lambda e: errors.append(str(e))); q3.goto(B + '/?db=' + code); q3.wait_for_timeout(1500)
+    if q3.evaluate("!!S.sess"): signout(q3)
+    q3.evaluate("KV.set('queue', [{ id: 'oldpin137', kind: 'comment', c: { text: 'old PIN 1.37', screen: 'today', byName: 'T' }, mode: 'entry', qcred: 'not-the-pin', qdb: linkCode(S.cfg) }]); qFresh(); sendOthers()")
+    q3.wait_for_timeout(1500); q3.evaluate("sendOthers()"); q3.wait_for_timeout(1500); q3.evaluate("sendOthers()"); q3.wait_for_timeout(1000)
+    fs = json.loads(urllib.request.urlopen(B + '/__dump').read())['settings']; assert fs['fails'].get('entry', 0) <= 1 and not fs['lock'].get('entry'), fs['fails']
+    q3.evaluate("render()"); t = body(q3); assert 'Waiting for a sign in with the new PIN: 1 change of Enter data.' in t, t[:800]
+    q3.locator('[data-a="mode"][data-m="entry"]').click(); pin(q3, '1234'); q3.wait_for_timeout(3000)
+    cm = [c['text'] for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == 'old PIN 1.37']
+    assert cm == ['old PIN 1.37'] and q3.evaluate("S.queue.length") == 0, (cm, q3.evaluate("S.queue"))
     ctx.close()
     br.close()
 print('errors:', [e for e in errors if 'ERR_INTERNET_DISCONNECTED' not in e])

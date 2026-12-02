@@ -105,6 +105,13 @@ function placeClass(id) { return PLACE_CLASS[id] || 'cyp-c-other'; }
 
 /* the pages go at the bottom on a phone and in a second row of the bar on a computer */
 var WIDE = window.matchMedia ? window.matchMedia('(min-width: 900px)') : { matches: false }; /* screen-computer of the design system */
+/* what waits on this phone, in words: "2 changes and 1 photo" */
+function waitWords() { var n = S.queue.length, ph = (typeof OUT !== 'undefined' && OUT.list) ? OUT.list.length : 0; return [n ? plural(n, 'change', 'changes') : '', ph ? plural(ph, 'photo', 'photos') : ''].filter(Boolean).join(' and '); }
+/* the changes waiting for an access whose PIN changed: they go when that access signs in again here */
+function stuckWords() {
+  var st = KV.get('qstuck', {}), by = {}; S.queue.forEach(function (o) { if (o.qcred && st[(o.qdb || '') + '|' + o.mode + '|' + o.qcred]) by[o.mode] = (by[o.mode] || 0) + 1; });
+  return Object.keys(by).map(function (m) { return plural(by[m], 'change', 'changes') + ' of ' + ({ entry: 'Enter data', delivery: 'Deliveries', admin: 'Overview' }[m] || m); }).join(', ');
+}
 /* the changes and the photos still on this phone, of every access */
 function waitingCount() { return S.queue.length + ((typeof OUT !== 'undefined' && OUT.list) ? OUT.list.length : 0); }
 function hasNav() { return !!(S.sess && NAV[S.scr]); }

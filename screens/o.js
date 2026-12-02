@@ -321,7 +321,7 @@ function outStore(mode, fn, done) {
     };
   } catch (e) { end(null, true); }
 }
-function outDraw() { if (S.sess && (S.scr === 'snap' || S.scr === 'deliver')) bgRender(); }
+function outDraw() { if (S.sess || S.scr === 'signin') bgRender(); }   /* beta 1.37: the bar and the sign-in count follow the photos on every screen */
 /* a new picture: kept first, then sent. If the phone cannot keep it, it stays in the open app and the screen says so */
 function outAdd(data, cb) {
   var rec = { id: uid(), at: nowIso(), mode: S.sess ? S.sess.mode : '', cred: S.sess ? S.sess.cred : '', db: S.cfg ? linkCode(S.cfg) : '' }; keepLink(S.cfg);

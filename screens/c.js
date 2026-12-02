@@ -42,7 +42,8 @@ SCREENS.signin = function () {
     modeBtn('entry', 'food', 'Enter data', 'Food and people', true) + modeBtn('delivery', 'truck', 'Deliveries', 'Photo of the delivery note') + modeBtn('admin', 'chart', 'Overview', 'All centres') +
     (S.online ? '' : banner('warn', 'No internet. You can sign in only on a phone where you already signed in with internet.')) +
     /* beta 1.37: what is still on this phone goes by itself, whoever signs in */
-    (waitingCount() ? banner('', plural(waitingCount(), 'change', 'changes') + ' made on this ' + deviceWord() + ' ' + (waitingCount() === 1 ? 'is' : 'are') + ' waiting for internet. ' + (waitingCount() === 1 ? 'It goes' : 'They go') + ' by ' + (waitingCount() === 1 ? 'itself' : 'themselves') + ', with the access that made ' + (waitingCount() === 1 ? 'it' : 'them') + '.') : '') +
+    (waitingCount() ? banner('', waitWords() + ' made on this ' + deviceWord() + ' ' + (waitingCount() === 1 ? 'is' : 'are') + ' waiting to be sent. ' + (waitingCount() === 1 ? 'It goes' : 'They go') + ' by ' + (waitingCount() === 1 ? 'itself' : 'themselves') + ', with the access that made ' + (waitingCount() === 1 ? 'it' : 'them') + '.' +
+      (stuckWords() ? ' Waiting for a sign in with the new PIN: ' + stuckWords() + '.' : '')) : '') +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + '</p>';
 };
 /* the three accesses: the one most people use is the main button */
