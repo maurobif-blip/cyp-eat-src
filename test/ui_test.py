@@ -403,7 +403,7 @@ with sync_playwright() as pw:
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
     b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
-    assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == ''
+    assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == '' and p.inner_text('label[for="dn"]') == 'Anything unusual today? Why?'   # beta 1.35 (Daniela, 2/12)
     p.fill('#dn', 'Not enough food for 144 people,\nnothing remained')
     shot(p, '07_after'); tapt(p, 'Save'); p.wait_for_timeout(500)
     dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dnote' and not e.get('del')]
