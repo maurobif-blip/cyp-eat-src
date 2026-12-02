@@ -66,9 +66,12 @@ A.home = function () {
   var m = S.sess.mode, to = m === 'admin' ? 'overview' : (m === 'delivery' ? 'snap' : (S.sess.centre ? 'today' : 'centre'));
   if (m === 'admin') { S.ovC = ''; S.ovD = ''; S.scrollAt = {}; }
   if (m === 'delivery') S.dv = { step: 'start' };
-  S.hist = []; go(to, true); try { window.scrollTo(0, 0); } catch (e) {}
+  S.hist = []; if (S.scr === to) render(); else go(to, true); try { window.scrollTo(0, 0); } catch (e) {}
 };
-A.histBack = function () {
+/* beta 1.33: the Back of the page and the Back of the phone walk the same history. Before, the Back of the page left the step of the phone
+   behind, and the phone then needed one press for nothing (S.depth counts the steps given to the phone; see topHistory) */
+A.histBack = function () { if ((S.depth || 0) > 0 && backTarget()) { try { history.back(); return; } catch (e) {} } backStep(); };
+function backStep() {
   var to = backTarget(); if (!to) return;
   if (to === 'signin') return signOut('');
   if (to === 'day') { askDay(true); S.hist = []; if (!DAYSCR[S.scr]) return go('today', true); return render(); }
@@ -77,7 +80,7 @@ A.histBack = function () {
   if (S.hist) S.hist.pop();
   go(to, true);
 };
-window.addEventListener('popstate', function () { if (S.sess && !S.modal && backTarget()) A.histBack(); });
+window.addEventListener('popstate', function () { if (S.popSkip) { S.popSkip = false; return; } S.depth = Math.max(0, (S.depth || 0) - 1); if (S.sess && !S.modal && backTarget()) backStep(); });
 A.cleft = function (el) { var c = eatCentre(view(), el.getAttribute('data-id')); queue({ kind: 'centre_left', cid: c.id, on: !c.left }); S.keepScroll = true; render(); };
 A.cmeal = function (el) {
   var c = eatCentre(view(), el.getAttribute('data-id')), m = el.getAttribute('data-m'), ms = c.meals.slice(), i = ms.indexOf(m);

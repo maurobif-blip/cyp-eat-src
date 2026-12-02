@@ -281,7 +281,7 @@ function signOut(msg) { S.hist = []; S.sess = null; KV.del('sess'); S.scr = 'sig
 /* ===================== actions ===================== */
 var A = {};
 /* beta 1.30: a part of Settings is a page: Back (and the Back of the phone) comes back to the list */
-A.setSec = function (el) { var s2 = el.getAttribute('data-s'); if (!s2) return S.scr === 'setsec' ? A.histBack() : go('settings'); S.setSec = s2; go('setsec'); };
+A.setSec = function (el) { var s2 = el.getAttribute('data-s'); if (!s2) return S.scr === 'setsec' && backTarget() ? A.histBack() : go('settings'); S.setSec = s2; go('setsec'); };
 SCREENS.setsec = function () { return S.setSec ? SCREENS.settings() : title('Settings'); };
 A.rmCentre = function (el) { S.f.rc = el.value; S.f.rt = {}; S.good = ''; S.keepScroll = true; render(); };
 A.rmDay = function (el) { if (eatIsDate(el.value) && el.value <= todayStr()) { S.f.rd = el.value; S.f.rt = {}; } S.good = ''; S.keepScroll = true; render(); };

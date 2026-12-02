@@ -170,7 +170,8 @@ function exportXlsx() {
 /* ===================== events ===================== */
 document.addEventListener('click', function (ev) {
   var el = ev.target.closest('[data-a]'); if (!el || el.disabled) return;
-  var a = el.getAttribute('data-a'); if (A[a]) { ev.preventDefault(); A[a](el); }
+  /* each press may show its red message again (the same words after a second Save) */
+  var a = el.getAttribute('data-a'); if (A[a]) { ev.preventDefault(); S.noticeSeen = null; A[a](el); }
 });
 /* a table row that opens a record takes Enter and Space like a button */
 document.addEventListener('keydown', function (ev) {
@@ -222,6 +223,8 @@ setInterval(function () { if (S.sess) newDay(); }, 60000);
 
 
 function boot() {
+  /* the app puts each page where it was (go, render); the browser must not move it again after Back */
+  try { if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; } catch (e) {}
   readLink();
   if ('serviceWorker' in navigator && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {} }
   if (!S.cfg) { S.scr = 'nolink'; return render(); }

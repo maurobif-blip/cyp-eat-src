@@ -192,6 +192,7 @@ var RMG = [
   ['before', 'Quantities', ['dbefore', 'before'], 'scale'],
   ['after', 'Leftovers', ['dafter', 'after'], 'box'],
   ['skip', 'Steps marked as not done', ['dskip', 'skip'], 'food'],
+  ['dnote', 'Comment of the day', ['dnote'], 'msg'],
   ['stock', 'Stock count', ['endweek', 'startweek', 'received'], 'week']
 ];
 function rmOn(id) { var v = (S.f.rt || {})[id]; return v == null ? id !== 'stock' : !!v; }

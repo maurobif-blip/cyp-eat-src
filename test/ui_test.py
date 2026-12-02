@@ -392,6 +392,12 @@ with sync_playwright() as pw:
     # beta 1.7 (Daniela, 26/11): only the portions remained; at Minsundu they feed the dinner of the menu of the week first
     t = body(p); assert 'Portions remained (portions)' in t and 'after lunch' in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
     assert 'Write the portions remained' in p.inner_text('#bal')
+    # beta 1.33: Save at the bottom with a number missing: the red message comes into view (it stayed at the top, out of sight)
+    p.evaluate("window.scrollTo(0, document.body.scrollHeight)"); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
+    bt = p.evaluate("(() => { const b = document.querySelector('main .cyp-banner--danger'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
+    assert bt and bt[0] >= 0 and bt[1] <= bt[2] and 'Write the portions remained' in body(p), bt
+    tapt(p, 'Save'); p.wait_for_timeout(200); assert p.evaluate("window.scrollY") == 0   # the same message again, again in view
+    p.locator('[data-a="hideNotice"]').click(); p.wait_for_timeout(100)
     p.fill('#q_pr', '50'); p.wait_for_timeout(150); t = p.inner_text('#din'); assert 'Only 50 portions remained for a dinner of 60: 10 missing.' in t, t
     p.fill('#q_pr', '69'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '70'
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
@@ -404,7 +410,13 @@ with sync_playwright() as pw:
     assert len(dn) == 1 and dn[0]['data'] == {'t': 'Not enough food for 144 people, nothing remained'} and dn[0]['centre'] == 'MIN', dn
     assert 'Not enough food for 144 people, nothing remained' in body(p)
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#dn') == 'Not enough food for 144 people, nothing remained'
-    p.locator('main .bk').click(); p.wait_for_timeout(150)
+    # beta 1.33: a comment changed and left without Save is kept
+    p.fill('#dn', 'Not enough food for 144 people, nothing remained. Gas finished'); p.locator('main .bk').click(); p.wait_for_timeout(300)
+    for _ in range(20):
+        if p.evaluate("S.queue.length") == 0: break
+        p.wait_for_timeout(200)
+    dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dnote' and not e.get('del')]
+    assert len(dn) == 1 and dn[0]['data']['t'].endswith('Gas finished') and p.evaluate("S.scr") == 'today', (dn, p.evaluate("S.scr"))
     t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
@@ -543,9 +555,12 @@ with sync_playwright() as pw:
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovcentre'
     p.locator('main tr[data-a="ovDay"]').nth(3).click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovday' and 'thu 19 nov' in p.inner_text('main h1').lower()
     p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'ovcentre'
+    # beta 1.33: the Back of the page takes back the step given to the phone: no press of the phone for nothing afterwards
+    assert p.evaluate("S.depth") == 1, p.evaluate("S.depth")   # overview (top, no step) > canteen (1) > day (2) > Back (1)
     # beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark goes back to the top of the overview
     p.locator('main tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
     assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
+    assert p.evaluate("S.depth") == 0 and p.evaluate("S.hist.length") == 0   # the wordmark takes back the steps of the phone too
     # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
     assert 'comments of the days' in body(p).lower() and 'Not enough food for 144 people' in body(p)

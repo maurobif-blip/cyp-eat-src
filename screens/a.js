@@ -163,6 +163,9 @@ function render() {
   if (w && w.textContent && w.scrollWidth > w.clientWidth + 1) app.querySelector('main').insertAdjacentHTML('afterbegin', '<p class="heading-3 place">' + w.innerHTML + '</p>');
   /* a new screen starts at the top; the same screen stays where the person is */
   if (S.backY != null) window.scrollTo(0, S.backY); else if (S.keepScroll || same) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  /* beta 1.33: a new red message is at the top of the page; after Save at the bottom it was out of sight and the press seemed lost */
+  if (S.notice && S.notice !== S.noticeSeen) { var nb = app.querySelector('main .cyp-banner--danger'); if (nb && nb.getBoundingClientRect().top < 64) window.scrollTo(0, 0); else if (nb && nb.getBoundingClientRect().bottom > window.innerHeight) window.scrollTo(0, 0); }
+  S.noticeSeen = S.notice;
   S.backY = null;
   /* numbers count once, when their page or chapter comes in */
   if (fresh || S.anim) countUp(app); S.anim = '';
@@ -190,9 +193,17 @@ if (window.visualViewport) { window.visualViewport.addEventListener('resize', vv
 function closeModal() { S.modal = null; drawModal(); if (S.waiting) render(); }
 var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', overview: 'overview', ovcentre: 'overview', ovday: 'overview', settings: 'settings', setsec: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
 /* More remembers the page the person came from and what was written on it: a comment is about that page, and Back returns to it with nothing lost */
+/* beta 1.33: the steps given to the Back of the phone. A page of the bar (and the two choices of Deliveries) is the top: the phone keeps no
+   step there, so its Back closes the app, except with Enter data, where one step goes back to the choice of the day. Before, every page
+   opened from the bar left a step, and the phone needed one press for nothing for each */
+function isTop(scr) { return !!S.sess && (navItems().some(function (x) { return x[0] === scr; }) || (S.sess.mode === 'delivery' && scr === 'snap')); }
+function topHistory() {
+  S.hist = []; var t = S.sess.mode === 'entry' ? 1 : 0, d = S.depth || 0;
+  try { if (d > t) { S.popSkip = true; history.go(t - d); } else if (d < t) history.pushState({ eat: 1 }, ''); S.depth = t; } catch (e) { S.popSkip = false; }
+}
 /* beta 1.30: the place on the page is kept when another page opens over it, and found again with Back */
-function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (!back && S.sess && S.scr && S.scr !== scr) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); } catch (e) {} }
-  peopleFlush(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
+function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (S.sess && S.scr && S.scr !== scr) { if (isTop(scr)) topHistory(); else if (!back) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); S.depth = (S.depth || 0) + 1; } catch (e) {} } }
+  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
 function backFromMore(msg) {
   var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'overview' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));
