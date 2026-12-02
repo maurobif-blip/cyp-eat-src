@@ -249,6 +249,8 @@ function enter(scr) {
     var nt = S.noteNo ? eatNote(db, S.noteNo) : null;
     S.f = nt ? { orig: nt.data.no, no: nt.data.no, date: nt.date, centre: nt.centre, q: JSON.parse(JSON.stringify(nt.data.q)), nc: {}, remark: nt.data.remark || '', recv: nt.data.recv || '', days: nt.data.days || null, photo: nt.data.photo || '', parts: JSON.parse(JSON.stringify(nt.data.parts || [])) }
       : { orig: '', no: '', date: todayStr(), centre: S.sess.mode === 'delivery' ? '' : (c || db.centres[0].id), q: {}, nc: {}, remark: '', recv: '', days: null, parts: [] };
+    /* beta 1.38 (Mauro, 2/12: "sbaglia la canteen, mette sempre Minsundu"): the centre given by default is not a choice; the photo replaces it */
+    if (!nt) S.f.centreDef = S.f.centre;
     /* a note read from a photo and corrected by hand starts with what the picture says */
     if (!nt && S.notePre) { var pr = S.notePre; S.f.no = pr.no || ''; S.f.date = pr.date || todayStr(); S.f.centre = pr.centre || ''; S.f.q = JSON.parse(JSON.stringify(pr.q || {})); S.f.parts = JSON.parse(JSON.stringify(pr.parts || [])); S.f.remark = pr.remark || ''; S.f.recv = pr.recv || ''; S.f.photo = pr.photo || ''; }
     S.notePre = null;
@@ -588,7 +590,7 @@ function rdApply(rd) {
 function rdFill(f, r) {
   if (!f.no && r.no) f.no = String(r.no);
   if (r.date && r.date <= todayStr() && (!f.date || f.date === todayStr())) f.date = r.date;
-  if (!f.centre && r.centre) f.centre = r.centre;
+  if ((!f.centre || (f.centreDef && f.centre === f.centreDef)) && r.centre) { f.centre = r.centre; f.centreDef = ''; }
   var anyq = false; for (var k in (f.q || {})) if (eatNum(f.q[k]) != null) anyq = true;
   if (!anyq && r.q) f.q = JSON.parse(JSON.stringify(r.q));
   if (!(f.parts || []).length && r.parts) f.parts = JSON.parse(JSON.stringify(r.parts));
@@ -898,8 +900,8 @@ A.partAdd = function () {
   var q = {}; q[id] = n; f.parts = (f.parts || []).concat([{ to: to, name: (eatCentre(db, to) || {}).name || to, q: q }]); S.notice = ''; S.keepScroll = true; render();
 };
 A.partOff = function (el) { S.f.parts.splice(Number(el.getAttribute('data-i')), 1); S.keepScroll = true; render(); };
-A.noteCentre = function (el) { S.f.centre = el.getAttribute('data-id'); S.keepScroll = true; render(); };
-A.noteCentreSel = function (el) { S.f.centre = el.value; S.keepScroll = true; render(); };
+A.noteCentre = function (el) { S.f.centre = el.getAttribute('data-id'); S.f.centreDef = ''; S.keepScroll = true; render(); };
+A.noteCentreSel = function (el) { S.f.centre = el.value; S.f.centreDef = ''; S.keepScroll = true; render(); };
 A.noteSave = function () {
   var f = S.f, db = view(), no = eatNoteNo(f.no), q = {}, any = false, dl = S.sess.mode === 'delivery';
   function bad(m) { S.notice = m; if (dl) errSignal(); return render(); }

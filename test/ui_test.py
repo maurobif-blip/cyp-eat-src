@@ -586,6 +586,10 @@ with sync_playwright() as pw:
     p.locator('main tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
     assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
     assert p.evaluate("S.depth") == 0 and p.evaluate("S.hist.length") == 0   # the wordmark takes back the steps of the phone too
+    # beta 1.38 (Mauro, 2/12: "sbaglia la canteen, mette sempre Minsundu"): in the Overview a new note starts on the first centre; the photo replaces it, a centre chosen by hand stays
+    rdjs = "(() => { S.noteNo = ''; go('note'); %s var rd = S.rd = { img: '', data: '', state: 'read', reads: [{ clear: true, no: '29999', date: '', centre: 'LUI', q: { mm: 1 } }], t0: Date.now(), id: 'rdt', i: 0, saved: [], photo: '', inbox: '' }; S.f.rdId = 'rdt'; rdApply(rd); var c = S.f.centre; S.rd = null; go('overview'); return c; })()"
+    assert p.evaluate(rdjs % "if (S.f.centre !== 'MIN') return 'start ' + S.f.centre;") == 'LUI'
+    assert p.evaluate(rdjs % "A.noteCentre({ getAttribute: function () { return 'NKW'; } });") == 'NKW'
     # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
     assert 'comments of the days' in body(p).lower() and 'Not enough food for 144 people' in body(p)
