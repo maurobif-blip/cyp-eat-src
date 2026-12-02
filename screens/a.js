@@ -188,7 +188,9 @@ function render() {
 /* new data from the database: do not redraw under someone who is typing */
 function bgRender() {
   var ae = document.activeElement;
-  if (S.modal || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
+  /* beta 1.40 (Mauro, 2/12: "ogni tanto non mi prendeva il tocco" on the counting circle): a redraw while a finger is on the screen
+     replaced the button under it, and the touch was lost (10 of 10 in the test). It waits until the finger is up */
+  if (S.modal || S.pressing || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
   render();
 }
 /* the comment and PIN windows live outside the page, so the page under them never moves */

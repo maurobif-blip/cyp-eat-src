@@ -291,6 +291,11 @@ with sync_playwright() as pw:
     t = body(p); assert 'Menu of the week' in t and p.inner_text('main .bk') == 'People' and p.input_value('#pl3pDinner') == '60' and p.locator('#plplaces option[value="Chinika House"]').count() == 1, t[:600]
     p.locator('main .bk').click(); p.wait_for_timeout(200); assert 'All meals' in body(p)
     for i in range(5): p.locator('.tap').click()
+    # beta 1.40 (Mauro, 2/12: "ogni tanto non mi prendeva il tocco"): a redraw of the page while the finger is down no longer loses the tap
+    c0 = int(p.inner_text('#cnt')); bx = p.locator('.tap').bounding_box(); tx, ty = bx['x'] + bx['width'] / 2, bx['y'] + bx['height'] / 2
+    for i in range(5): p.mouse.move(tx, ty); p.mouse.down(); p.evaluate("bgRender()"); p.mouse.up(); p.wait_for_timeout(60)
+    p.wait_for_timeout(500); assert int(p.inner_text('#cnt')) == c0 + 5, (c0, p.inner_text('#cnt'))
+    for i in range(5): p.evaluate("A.undo && A.undo()")
     tapt(p, 'Undo the last one'); assert p.inner_text('#cnt') == '4'
     assert 'Counting: 4 portions · saving' in body(p) and p.locator('.tap.s-count').count() == 1, body(p)[:500]
     p.reload(); p.wait_for_timeout(900); today(p, 'MIN'); assert 'Counting: 4 portions' in body(p); count(p)

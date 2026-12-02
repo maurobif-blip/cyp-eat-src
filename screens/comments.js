@@ -192,6 +192,11 @@ function keepInputs() {
   ['cam', 'gal'].forEach(function (id) { document.getElementById(id).addEventListener('change', function () { if (S.sess && S.scr === 'plan') A.planPhoto(this); else if (S.sess && S.scr === 'deliver') A.photo(this); else if (S.sess && S.scr === 'snap') A.snap(this); else this.value = ''; }); });
 }
 keepInputs();
+/* beta 1.40: while a finger is down no redraw happens; the one held back comes a moment after it is up (after the click it makes) */
+document.addEventListener('pointerdown', function () { S.pressing = true; }, { passive: true, capture: true });
+function pressEnd() { S.pressing = false; setTimeout(function () { if (!S.pressing && S.waiting && !S.modal) { var ae = document.activeElement; if (!(ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) render(); } }, 350); }
+document.addEventListener('pointerup', pressEnd, { passive: true, capture: true });
+document.addEventListener('pointercancel', pressEnd, { passive: true, capture: true });
 /* iPhone shows the pressed state of a button only when the page listens to touches */
 document.addEventListener('touchstart', function () {}, { passive: true });
 document.addEventListener('change', function (ev) { var el = ev.target; if (el.hasAttribute && el.hasAttribute('data-a-change') && A[el.getAttribute('data-a-change')]) A[el.getAttribute('data-a-change')](el); });
