@@ -158,4 +158,8 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .ovfold__b:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .ovfold__body { padding-bottom: var(--space-3); }
 @media (prefers-reduced-motion: reduce) { .ovfold__ic { transition: none; } }
+.pagehead { display: flex; align-items: center; gap: var(--space-3); }
+.pagehead .bk { flex: none; margin: 0; }
+.pagehead .place { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.ovfold__t .cyp-icon { display: inline-block; vertical-align: -0.2em; margin-right: var(--space-2); }
 </style>

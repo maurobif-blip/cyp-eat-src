@@ -1,7 +1,7 @@
 SCREENS.today = function () {
   var db = view(), c = S.sess.centre, d = S.date, dm = eatDayMenu(db, c, d), left = eatLeft(db, c), past = d < todayStr();
   var b = eatGet(db, 'dbefore', c, d, ''), a = eatGet(db, 'dafter', c, d, ''), sk = eatGet(db, 'dskip', c, d, '');
-  var out = dayBar() + '<p class="body-strong muted">' + esc(centreName(c)) + '</p>';
+  var out = dayBar();
   /* the work of the day in steps: 1 menu, 2 quantities, 3 count of the people, 4 leftovers (where they are counted) */
   var skd = sk ? sk.data : {}, noMenu = !dm.saved && skd.menu, noBefore = !b && skd.before, noAfter = !a && skd.after;
   var pes = countMeals().map(function (m) { return eatGet(db, 'people', c, d, m); });
@@ -17,7 +17,9 @@ SCREENS.today = function () {
     stepRow('2', 'Quantities for today', b ? esc(qtyLine(db, b.data.q, b.data.u)) + (b.data.pc != null ? ' · ' + plural(b.data.pc, 'portion', 'portions') + ' cooked' : '') : (noBefore ? 'Quantities not counted. They can still be added.' : 'Food taken out of the store and the cold room for the meals of today'), 'before', state(b, noBefore)) +
     pStep +
     (left ? stepRow('4', 'Leftovers', a ? 'Saved' : (noAfter ? 'Leftovers not counted. They can still be added.' : 'After the count: what is left at the end of the day'), 'after', state(a, noAfter)) : ''));
-  out += card(h3(dayName(d)) + dayFacts(db, c, d), 'data-day');
+  /* beta 1.41: on a phone the numbers of the day are closed under their title, label over value (the table of two columns was cut) */
+  var u0 = eatDayUse(db, c, d);
+  out += phoneFold('day', 'Numbers of ' + dayName(d), u0.plates == null ? '' : plural(u0.plates, 'portion', 'portions'), card(dayFacts(db, c, d, !WIDE.matches), 'data-day'));
   /* Daniela, 26/11: undo what was written today, and a day when nobody of the team was at the centre */
   var any = EAT_DAY_TYPES.some(function (t) { return db.entries.some(function (e) { return !e.del && e.type === t && e.centre === c && e.date === d; }); });
   if (d === todayStr() && any) out += btn('Undo the data of today', 'data-a="undoAsk"', 'block', 'undo');

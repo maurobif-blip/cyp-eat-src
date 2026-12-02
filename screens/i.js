@@ -1,6 +1,6 @@
 SCREENS.before = function () {
   var db = view(), f = S.f, more = db.items.filter(function (it) { return f.rows.indexOf(it.id) < 0; });
-  return backLink() + title('Quantities for today') + dayTitle() + skipNote('before') + '<p>Write the food taken out of the store and the cold room for the meals of today, in kg, bags or trays. A half or a quarter: tap ½ or ¼, or write 0.5 or 0.25.</p>' +
+  return backLink() + title('Quantities for today') + dayTitle() + skipNote('before') + helpFold('<p>Write the food taken out of the store and the cold room for the meals of today, in kg, bags or trays. A half or a quarter: tap ½ or ¼, or write 0.5 or 0.25.</p>' + (WIDE.matches ? '' : '<p>' + COOKED_HELP + '</p>')) +
     (othersOf(db, S.sess.centre, S.date).length ? banner('', 'Write all the food taken out today, also the food cooked here for ' + othersWords(db, S.sess.centre, S.date) + '.') : '') +
     cookedCard(db) +
     card(f.rows.length ? foodRowsHtml(f, false) : '<p class="muted">No food on the menu.</p>') +
@@ -13,7 +13,7 @@ SCREENS.after = function () {
   var din = dinnerPlanned(db, c, S.date);
   /* beta 1.7 (Daniela, 26/11): no quantities of food here, only the portions remained. The weekly count of the cold room stays in Weekly */
   return backLink() + title('Leftovers') + dayTitle() + skipNote('after') +
-    (din != null ? '<p>Count the portions remained <strong>after lunch</strong>. The dinner (sapa) eats the portions of the menu of the week; what is beyond is left for another day.</p>'
+    (din != null ? '<p>Count the portions remained <strong>after lunch</strong>.</p>' + helpFold('<p>The dinner (sapa) eats the portions of the menu of the week; what is beyond is left for another day.</p>')
       : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
     card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1)) +
     /* beta 1.39 (Giovanni, Nkwazi 2/12: "not counted, just referred by the staff"; Mauro: no question, a space for comments): the comment of
@@ -134,8 +134,9 @@ function ppCard(db) {
   return card(h3('Not everyone ate the same food?') + '<p class="small muted">If some had one food and some another (pork, and chicken for who does not eat pork), write how many portions had each food. Leave it empty for a food that every portion had.</p>' +
     ids.map(function (id) { return qRow('pp_' + id, 'Portions with ' + eatItem(db, id).name.toLowerCase(), 'portions', S.f.q['pp_' + id], undefined, 1); }).join(''));
 }
+var COOKED_HELP = 'Portions cooked: count all the portions cooked today, every meal, supper and the kitchen staff included, and any food cooked for others. If the cook does not know how many, leave it empty: the portions eaten and left still count.';
 function cookedCard(db) {
-  return card(h3('Portions cooked today') + '<p class="small muted">Count all the portions cooked today: every meal, supper and the kitchen staff included, and any food cooked for others. If the cook does not know how many (Giovanni, Nkwazi 2/12), leave it empty: the portions eaten and left still count.</p>' +
+  return card(h3('Portions cooked today') + (WIDE.matches ? '<p class="small muted">' + COOKED_HELP + '</p>' : '') +
     qRow('pc', 'Portions cooked', 'portions', S.f.q.pc, undefined, 1) + '<div id="pcm">' + cookedMatch(db) + '</div>');
 }
 function cookedMatch(db) {

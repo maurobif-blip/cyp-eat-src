@@ -7,6 +7,20 @@ var TAGIC = { ok: 'check', warn: 'alert', danger: 'x' };
 function tag(tone, text) { return '<span class="cyp-tag' + (tone ? ' cyp-tag--' + tone : '') + '">' + (tone ? ic(TAGIC[tone]) : '') + text + '</span>'; }
 var BANIC = { ok: 'okc', warn: 'alert', danger: 'alert' };
 function banner(tone, html, role, end) { return '<div class="cyp-banner' + (tone ? ' cyp-banner--' + tone : '') + '" role="' + (role || 'status') + '">' + ic(BANIC[tone] || 'info') + '<span>' + html + '</span>' + (end || '') + '</div>'; }
+/* beta 1.40 (overview) and 1.41 (every page, the rule of CYP EDU 1.15: a page starts with the line the person works on; the rest is one
+   tap away): a part closed under its title; a line in the title says what is inside. page: open until the person leaves the page;
+   otherwise (the overview) what is open is kept on this phone */
+var OVOPEN = KV.get('ovopen', {});
+function fold(k, t, note, body, page) {
+  var open = page ? !!(S.fo || {})[k] : !!OVOPEN[k];
+  return '<section class="ovfold' + (open ? ' is-open' : '') + '" data-fold="' + k + '"><h2 class="heading-3 ovfold__h"><button type="button" class="ovfold__b" data-a="ovFold" data-k="' + k + '"' + (page ? ' data-p="1"' : '') + ' aria-expanded="' + open + '"' + (open ? ' aria-controls="fold-' + k + '"' : '') + '>' +
+    '<span class="ovfold__t">' + t + '</span>' + (note ? '<span class="ovfold__n">' + note + '</span>' : '') + '<svg class="cyp-icon ovfold__ic" viewBox="0 0 24 24" aria-hidden="true">' + IC.next + '</svg></button></h2>' +
+    (open ? '<div class="ovfold__body" id="fold-' + k + '">' + body + '</div>' : '') + '</section>';
+}
+/* the explanations of a form, closed under "How to fill this page": the first line of the page is the first number to write */
+function helpFold(html, t) { return !html ? '' : (WIDE.matches ? html : fold('help', ic('info') + (t || 'How to fill this page'), '', html, true)); }
+/* on a phone a part closed under its title; on a computer (900 px and more) the title and the part, as before */
+function phoneFold(k, t, note, body) { return WIDE.matches ? h2(t) + body : fold(k, t, note, body, true); }
 function title(t) { return '<h1 class="heading-2">' + t + '</h1>'; }
 function h2(t) { return '<h2 class="heading-3">' + t + '</h2>'; }
 function h3(t) { return '<h3 class="heading-3">' + t + '</h3>'; }
@@ -33,7 +47,7 @@ function staffOf(db, c, d) { var e = eatGet(db, 'staff', c, d, ''); return e ? e
 /* who ate the food taken out on a day, in words: counted, from the plan, cooked for other places, kitchen staff */
 function ateWords(db, c, d, u) {
   var fx = 0, parts = [], cm = eatCentre(db, c), ms = cm ? cm.meals : [];
-  ms.forEach(function (m) { if (eatFixed(db, c, m) != null) { var pf = planOrFixed(db, c, d, m); if (pf[0]) { fx += pf[0]; parts.push(pf[0] + ' ' + (m === 'Dinner' ? 'dinner (sapa)' : m.toLowerCase()) + (pf[1] ? ' in the menu of the week' : '')); } } });
+  ms.forEach(function (m) { if (eatFixed(db, c, m) != null) { var pf = planOrFixed(db, c, d, m); if (pf[0]) { fx += pf[0]; parts.push(pf[0] + ' ' + (m === 'Dinner' ? 'dinner (sapa)' : m.toLowerCase()) + (pf[2] ? ' written on the day' : (pf[1] ? ' in the menu of the week' : ''))); } } });
   if (u.plates - fx > 0) parts.unshift((u.plates - fx) + ' counted');
   if (u.cooked) parts.push(u.cooked + ' for ' + othersWords(db, c, d));
   if (u.staff) parts.push(u.staff + ' kitchen staff');
@@ -47,7 +61,8 @@ function leftWords(db, c, d, it, use, pieces) {
   var ps = eatPortionSize(db, c, d, it.id), pz = ps ? Math.round(use / ps) : null;
   return fmt(use) + ' ' + esc(it.use) + (pz != null && it.id !== 'chk' ? ' = ' + plural(pz, 'portion', 'portions') : '');
 }
-function planOrFixed(db, c, d, m) { var day = eatPlanDay(db, c, d); return day && day.p && day.p[m] != null ? [day.p[m], true] : [eatFixed(db, c, m), false]; }
+/* [the number, from the menu of the week, written on the day] */
+function planOrFixed(db, c, d, m) { var r = eatFixedDay(db, c, d, m); return r ? [r.n, r.from === 'plan', r.from === 'day'] : [null, false, false]; }
 function list(rows) { return '<div class="cyp-rows">' + rows + '</div>'; }
 /* one answer out of two or three, all on the screen (Choice). many: several answers can be on. No span inside a label: the stylesheet draws every span as an option */
 var CHN = 0;
@@ -183,6 +198,9 @@ function render() {
   if (fresh || S.anim) countUp(app); S.anim = '';
   S.keepScroll = false; S.shown = scr; S.waiting = false;
   if (S.sess && !app.querySelector('main .bk, main [data-a="ovBack"]') && backTarget()) app.querySelector('main').insertAdjacentHTML('afterbegin', '<button class="cyp-btn start bk" data-a="histBack">' + ic('back') + 'Back</button>');
+  /* beta 1.41: Back and the place on one line, so the work of the page starts higher */
+  var mn = app.querySelector('main'), pl = mn && mn.querySelector(':scope > p.place'), bk = mn && mn.querySelector(':scope > .bk');
+  if (pl && bk && (pl.nextElementSibling === bk || bk.nextElementSibling === pl)) { var ph = document.createElement('div'); ph.className = 'pagehead'; mn.insertBefore(ph, pl.nextElementSibling === bk ? pl : bk); ph.appendChild(bk); ph.appendChild(pl); }
   if (!S.modal) { var af = app.querySelector('[data-focus]'); if (af) { try { af.focus({ preventScroll: true }); } catch (e) {} } }
 }
 /* new data from the database: do not redraw under someone who is typing */
@@ -217,7 +235,7 @@ function topHistory() {
 }
 /* beta 1.30: the place on the page is kept when another page opens over it, and found again with Back */
 function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (S.sess && S.scr && S.scr !== scr) { if (isTop(scr)) topHistory(); else if (!back) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); S.depth = (S.depth || 0) + 1; } catch (e) {} } }
-  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
+  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.fo = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
 function backFromMore(msg) {
   var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'overview' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));

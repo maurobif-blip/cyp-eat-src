@@ -8,7 +8,7 @@ function weekStats(db, c) {
   for (var i = 0; i < 7; i++) {
     var d = eatAddDays(S.week, i); if (d > t) break;
     var pd = eatPlanDay(db, c, d); if (pd && pd.o) for (var ok in pd.o) if (pd.o[ok] > 0) out.others[ok] = (out.others[ok] || 0) + pd.o[ok];
-    cen.meals.forEach(function (m) { var x = out.meals[m], p = x.fixed == null ? eatGet(db, 'people', c, d, m) : null; if (x.fixed != null) { var pn = pd && pd.p && pd.p[m] != null ? pd.p[m] : null; x.plates += pn != null ? pn : x.fixed; x.days++; if (pn != null) x.planned = (x.planned || 0) + 1; } else if (p && p.data.skip) x.skip = (x.skip || 0) + 1; else if (p) { x.plates += eatPlates(p); x.days++; } });
+    cen.meals.forEach(function (m) { var x = out.meals[m], p = x.fixed == null ? eatGet(db, 'people', c, d, m) : null; if (x.fixed != null) { var fdy = eatFixedDay(db, c, d, m); x.plates += fdy.n; x.days++; if (fdy.from === 'plan') x.planned = (x.planned || 0) + 1; } else if (p && p.data.skip) x.skip = (x.skip || 0) + 1; else if (p) { x.plates += eatPlates(p); x.days++; } });
     var us = eatUsesOfDay(db, c, d); out.foodDays++;
     if (us.length && us.every(function (u) { return u.skipped; })) { out.skipped++; continue; }
     if (us.some(function (u) { return u.closed; })) out.foodDone++;

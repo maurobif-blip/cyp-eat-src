@@ -35,13 +35,29 @@ SCREENS.people = function () {
     (st === 'skip' ? '' : st === 'done' ? banner('ok', S.meal + ' is finished: ' + peopleLine(pData()) + '. A new tap opens the count again.') + (eatLeft(db, c) ? btn('Next: leftovers', 'data-a="go" data-to="after"', 'primary block') : '')
       : btn('Finish ' + S.meal.toLowerCase(), 'data-a="finish"', 'primary block', 'check')) +
     (S.f.typing ? card(field('Number of portions in all' + (S.f.grp ? ' for ' + esc(S.f.grp) : ''), 'tn', '<input id="tn" class="cyp-input num" type="number" inputmode="numeric" min="0" value="' + n + '" data-f="tn" data-focus>') + btn('OK', 'data-a="typeOk"')) : btn('Type the number in all', 'data-a="typing"')) +
-    '<p class="small muted center">Every change is saved by itself. Press Finish when the meal is over.</p>' +
-    h2('All meals, ' + dayName(S.date)) + list(all) +
+    '<p class="small muted center">Every change is saved by itself. Press Finish when the meal is over.</p>' + fixedCards(db, c) +
+    phoneFold('meals', 'All meals, ' + dayName(S.date), '', list(all)) +
     /* at the bottom, in red: the meal was served but nobody counted */
     (st === 'skip' ? '' : (S.f.askSkip ? banner('danger', 'The count of ' + peopleLine(pData()) + ' will be removed.', 'alert') + '<div class="two">' + btn('Keep the count', 'data-a="noCountNo"') + btn('Yes, not counted', 'data-a="noCount"', 'danger') + '</div>'
       : btn('I didn\'t count the portions', 'data-a="noCount"', 'no')));
 };
 
+/* beta 1.41 (Mauro, 2/12: "104 at lunch at Minsundu, no menu of the week, the staff said 56 at dinner: I need a box for the people at
+   dinner, added to the 104"): each meal nobody counts has a box on the count. A number written here counts for this day in place of the
+   menu of the week; the total of the day is under it */
+function planHas(db, c, d, m) { var pd = eatPlanDay(db, c, d); return !!(pd && pd.p && pd.p[m] != null); }
+function fixedCards(db, c) {
+  var ms = fixedMeals(); if (!ms.length) return '';
+  var counted = countMeals().map(function (m) { var p = m === S.meal ? { data: pData() } : eatGet(db, 'people', c, S.date, m); return [m, p && !p.data.skip ? eatPlates(p) : 0]; });
+  return ms.map(function (m) {
+    var r = eatFixedDay(db, c, S.date, m), k = 'fx_' + m, nm = m === 'Dinner' ? 'Dinner (sapa)' : m, typed = eatNum(S.f.q[k]);
+    var src = r.from === 'day' ? tag('ok', 'Saved for ' + dayName(S.date) + ': ' + plural(r.n, 'portion', 'portions')) : (r.from === 'plan' ? 'Menu of the week: ' + plural(r.n, 'portion', 'portions') + '. Write another number if the staff gives one.' : 'No menu of the week for this day. Write the number the staff gives (usually ' + r.n + ').');
+    var all = counted.map(function (x) { return x[0] + ' ' + x[1]; }).concat([m.toLowerCase() + ' ' + (typed != null ? Math.round(typed) : r.n)]), tot = counted.reduce(function (s, x) { return s + x[1]; }, 0) + (typed != null ? Math.round(typed) : r.n);
+    return card(h3(esc(nm) + ': not counted') + '<p class="small">' + src + '</p>' + qRow(k, 'People at ' + m.toLowerCase(), 'portions', S.f.q[k], undefined, 1) +
+      '<p class="body-strong" data-fxtot>' + all.join(' + ') + ' = ' + plural(tot, 'portion', 'portions') + '</p>' +
+      '<div class="two">' + btn('Save ' + m.toLowerCase(), 'data-a="fxSave" data-m="' + m + '"', '', 'check') + (r.from === 'day' ? btn(planHas(db, c, S.date, m) ? 'Use the menu of the week' : 'Take it out', 'data-a="fxClear" data-m="' + m + '"') : '') + '</div>', 'data-fixed="' + m + '"');
+  }).join('');
+}
 /* beta 1.11 (Letizia, 26/11: "they have not enough of one protein and they complete with another, ex: fish and eggs"): with two proteins or more
    in the menu of the day, the person chooses the protein and counts; each change of the count goes to the protein chosen (pf) */
 function dayProteins() {

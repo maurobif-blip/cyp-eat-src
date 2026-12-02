@@ -18,7 +18,7 @@ function ovDayBody(db, c, a, d) {
   var dm = eatDayMenu(db, c.id, d), b = eatGet(db, 'dbefore', c.id, d, ''), meals = [];
   c.meals.forEach(function (m) {
     var fx = eatFixed(db, c.id, m), pd = eatPlanDay(db, c.id, d), p = eatGet(db, 'people', c.id, d, m);
-    if (fx != null) meals.push(m + ' ' + (pd && pd.p && pd.p[m] != null ? pd.p[m] + ' (menu of the week)' : fx + ' (fixed)'));
+    if (fx != null) { var fd = eatFixedDay(db, c.id, d, m); meals.push(m + ' ' + fd.n + (fd.from === 'day' ? ' (written on the day)' : (fd.from === 'plan' ? ' (menu of the week)' : ' (fixed)'))); }
     else meals.push(m + ' ' + (p ? (p.data.skip ? 'not counted' : eatPlates(p) + (p.data.done ? '' : ' (counting not finished)')) : 'not counted'));
   });
   var kv = [['Written', DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : esc(DAYST[x.st][0])) : '–'],
@@ -36,9 +36,14 @@ SCREENS.ovcentre = function () {
   var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
   return title(ovName(c)) + weekBar() + '<p class="body-strong">' + verdictTag(a) + '</p>' +
     h2('Day by day') + small('Open a day to see what was eaten.') +
-    card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) +
-    small(UNACC_TXT) +
-    weekNotesCard(db, c, a) + planCard(db, cs, c.id, wide) + checkCard(db, c.id, wide);
+    (wide ? card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) + small(UNACC_TXT)
+      /* beta 1.41: on a phone one line for each day (the table of seven columns was cut at the third) */
+      : '<div class="ovdays">' + list(a.days.map(function (x, i) {
+        var r = drows[i], parts = [];
+        if (x.eaten != null) parts.push('eaten ' + r[2]); if (x.plan != null) parts.push('menu ' + r[3]); if (x.cooked != null) parts.push('cooked ' + r[4]); if (x.left != null) parts.push('left ' + r[5]); if (x.unacc != null) parts.push('not accounted ' + r[6]);
+        return x.st === 'future' ? row('', dayName(x.date), 'Not yet') : linkRow('', dayName(x.date), parts.join(' · '), 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"', r[1]);
+      }).join('')) + '</div>' + helpFold(small(UNACC_TXT), 'What the numbers mean')) +
+    weekNotesCard(db, c, a) + phoneFold('plan', 'Menu of the week', '', planCard(db, cs, c.id, wide)) + h2('Fridge count') + checkCard(db, c.id, wide);
 };
 /* beta 1.34 (Mauro, 1/12: "che significa not accounted?"): the same words wherever the number is shown */
 var UNACC_TXT = 'Not accounted: the portions cooked that are neither counted as eaten nor as left (cooked − eaten − left). Above 0: portions gone without a count. Below 0: more portions counted than cooked, so a count or the portions cooked are wrong.';
@@ -57,7 +62,8 @@ function weekNotes(db, c, a) { return a.days.map(function (x) { return { date: x
 function noteTag(db, c, a) { var n = weekNotes(db, c, a).length; return n ? ' ' + tag('warn', n === 1 ? '1 comment' : n + ' comments') : ''; }
 function weekNotesCard(db, c, a) {
   var ns = weekNotes(db, c, a); if (!ns.length) return '';
-  return h2('Comments of the days') + card('<dl class="cyp-kv">' + ns.map(function (n) { return '<div><dt><a href="#" data-a="ovDay" data-id="' + c.id + '" data-d="' + n.date + '">' + esc(dayName(n.date)) + '</a></dt><dd>' + esc(n.t) + '</dd></div>'; }).join('') + '</dl>');
+  /* beta 1.41: one row for each comment, the whole row opens the day (the two columns left a narrow column for the words) */
+  return h2('Comments of the days') + list(ns.map(function (n) { return linkRow('', esc(dayName(n.date)), esc(n.t), 'data-a="ovDay" data-id="' + c.id + '" data-d="' + n.date + '"'); }).join(''));
 }
 SCREENS.ovday = function () {
   var db = view(), c = eatCentre(db, S.ovC); if (!c || !S.ovD) return title('Overview');
@@ -135,15 +141,6 @@ function usageCard(db, cs, accs, mon, today, wide) {
     ids.map(function (k) { return card(h3(esc(eatItem(db, k).name) + ' a portion') + kv(shownCs.filter(function (c) { return use[c.id].food[k]; }).map(function (c) { return [esc(shown(c.name)), per(c, k)]; }))); }).join('');
   return (wide ? card(table(head, rows)) : cards) +
     small('The 4 weeks up to ' + dayName(shownTo) + ' (a day counts once it is over or complete). A portion: the food taken out ÷ the portions that ate it, on the days with both counted (a day with two proteins counts only when the portions of each are counted) (dinner and other places from the menu of the week when they are not counted). Portions left and not accounted: share of the portions cooked, on the days with the portions cooked and the leftovers written.');
-}
-/* beta 1.40 (Mauro, 2/12: "too much in just one screen... a drop down, except the canteens this week, on top"): each section after
-   the canteens opens and closes with its title; a line in the title says what is inside; what is open is kept on this phone */
-var OVOPEN = KV.get('ovopen', {});
-function fold(k, t, note, body) {
-  var open = !!OVOPEN[k];
-  return '<section class="ovfold' + (open ? ' is-open' : '') + '" data-fold="' + k + '"><h2 class="heading-3 ovfold__h"><button type="button" class="ovfold__b" data-a="ovFold" data-k="' + k + '" aria-expanded="' + open + '"' + (open ? ' aria-controls="fold-' + k + '"' : '') + '>' +
-    '<span class="ovfold__t">' + t + '</span>' + (note ? '<span class="ovfold__n">' + note + '</span>' : '') + '<svg class="cyp-icon ovfold__ic" viewBox="0 0 24 24" aria-hidden="true">' + IC.next + '</svg></button></h2>' +
-    (open ? '<div class="ovfold__body" id="fold-' + k + '">' + body + '</div>' : '') + '</section>';
 }
 SCREENS.overview = function () {
   var db = view(), cs = canteens(db), wide = WIDE.matches, t = todayStr(), mon = S.week;
@@ -235,7 +232,8 @@ function enter(scr) {
     if (typeof dr === 'number') dr = { n: dr };
     var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';
     var src = dr || (e ? e.data : { n: 0 });
-    S.f = { n: src.n || 0, g: JSON.parse(JSON.stringify(src.g || {})), grp: keepGrp, hist: [], done: !!src.done, skip: !!src.skip, pf: JSON.parse(JSON.stringify(src.pf || {})), pk: S.f && S.f.pk ? S.f.pk : '' };
+    S.f = { n: src.n || 0, g: JSON.parse(JSON.stringify(src.g || {})), grp: keepGrp, hist: [], done: !!src.done, skip: !!src.skip, pf: JSON.parse(JSON.stringify(src.pf || {})), pk: S.f && S.f.pk ? S.f.pk : '', q: {} };
+    fixedMeals().forEach(function (fm) { var r = eatFixedDay(db, c, d, fm); S.f.q['fx_' + fm] = r ? r.n : ''; });
     if (dr && !samePeople(e, pData())) { S.pPend = { d: d, m: m, data: pData(), k: draftKey() }; clearTimeout(S.pTimer); S.pTimer = setTimeout(peopleFlush, 1500); }
   }
   if (scr === 'menu') {
@@ -864,6 +862,12 @@ A.frac = function (el) {
   var inp = document.getElementById('q_' + k); if (inp) inp.value = nv;
   liveUpdate();
 };
+A.fxSave = function (el) {
+  var m = el.getAttribute('data-m'), n = eatNum(S.f.q['fx_' + m]);
+  if (n == null) { errSignal(); S.notice = 'Write how many people ate at ' + m.toLowerCase() + ', then press Save.'; render(); return; }
+  saveEntry('people', m, { n: Math.round(n), done: true }); S.f.q['fx_' + m] = Math.round(n); okSignal(); S.keepScroll = true; render();
+};
+A.fxClear = function (el) { var m = el.getAttribute('data-m'); saveEntry('people', m, { n: 0, skip: true }); var r = eatFixedDay(view(), S.sess.centre, S.date, m); S.f.q['fx_' + m] = r ? r.n : ''; S.keepScroll = true; render(); };
 A.step = function (el) {
   var k = el.getAttribute('data-k'), s = Number(el.getAttribute('data-s'));
   var cur = k === 'kept' ? eatNum(S.f.kept) : eatNum(S.f.q[k]);
@@ -873,6 +877,7 @@ A.step = function (el) {
   liveUpdate();
 };
 function liveUpdate() {
+  var fxt = document.querySelector('[data-fxtot]'); if (fxt && S.scr === 'people') { var fc = document.createElement('div'); fc.innerHTML = fixedCards(view(), S.sess.centre); var nt = fc.querySelectorAll('[data-fxtot]'), ot = document.querySelectorAll('[data-fxtot]'); for (var fi = 0; fi < ot.length && fi < nt.length; fi++) ot[fi].innerHTML = nt[fi].innerHTML; }
   var pcm = document.getElementById('pcm'); if (pcm && S.scr === 'before') { var hadW = document.activeElement && document.activeElement.id === 'pcw'; pcm.innerHTML = cookedMatch(view()); if (hadW) { var w9 = document.getElementById('pcw'); if (w9) w9.focus(); } }
   if (S.scr === 'endweek' || S.scr === 'startweek') view().items.forEach(function (it) { var cv = document.getElementById('cv_' + it.id); if (cv) cv.innerHTML = countConvLine(it); });
   var bal = document.getElementById('bal'); if (bal && S.scr === 'after') { bal.innerHTML = balanceHtml(); var prn = eatNum(S.f.q.pr), pfs = document.querySelectorAll('[data-q^="pf_"]'); for (var pi = 0; pi < pfs.length; pi++) pfs[pi].placeholder = prn == null ? 0 : Math.round(prn); }
@@ -989,7 +994,7 @@ A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); }
 A.ovAll = function () { S.ovC = ''; go('overview'); };
 A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
 A.ovFold = function (el) {
-  var k = el.getAttribute('data-k'); OVOPEN[k] = !OVOPEN[k]; KV.set('ovopen', OVOPEN); render();
+  var k = el.getAttribute('data-k'), st = el.getAttribute('data-p') ? (S.fo = S.fo || {}) : OVOPEN; st[k] = !st[k]; if (st === OVOPEN) KV.set('ovopen', OVOPEN); S.keepScroll = true; render();
   var b = document.querySelector('.ovfold__b[data-k="' + k + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {}
 };
 A.ovFridge = function (el) { S.ovC = el.getAttribute('data-id'); S.week = el.getAttribute('data-w'); go('ovcentre'); };

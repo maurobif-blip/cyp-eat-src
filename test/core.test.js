@@ -520,6 +520,13 @@ assert.ok(r.results[0].again);
   assert.ok(ent('dbefore', 'NKW', '2026-11-24', '', { q: { mm: 0.25, fsh: 0.75 }, u: { mm: 'unit' } }).ok);
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
   assert.deepEqual([du.leftPortions, du.base, du.portions], [6, 14, 20]);
+  // beta 1.41 (Mauro, 2/12: no menu of the week, the staff said 56 at dinner): the number written on the day comes before the menu of the week and the fixed number
+  assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-24', 'Dinner'), { n: 40, from: 'plan' }); assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-23', 'Dinner'), { n: 60, from: 'fixed' });
+  assert.equal(C.eatFixedDay(db, 'MIN', '2026-11-23', 'Lunch'), null);
+  assert.ok(ent('people', 'MIN', '2026-11-23', 'Lunch', { n: 104, done: true }).ok); assert.ok(ent('people', 'MIN', '2026-11-23', 'Dinner', { n: 56, done: true }).ok);
+  assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-23', 'Dinner'), { n: 56, from: 'day' }); du = C.eatDayUse(db, 'MIN', '2026-11-23'); assert.deepEqual([du.plates, du.dinner, du.peopleMissing], [160, 56, 0]);
+  assert.ok(ent('people', 'MIN', '2026-11-24', 'Dinner', { n: 50, done: true }).ok); assert.equal(C.eatDayUse(db, 'MIN', '2026-11-24').dinner, 50); assert.equal(C.eatPlanCheck(db, 'MIN', '2026-11-24').people.find(x => x.meal === 'Dinner').counted, 50);
+  assert.ok(ent('people', 'MIN', '2026-11-24', 'Dinner', { n: 0, skip: true }).ok); assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-24', 'Dinner'), { n: 40, from: 'plan' }); du = C.eatDayUse(db, 'NKW', '2026-11-24');
   // beta 1.34 (Michelle, Luigi 1/12): portions remained given away (children, the guard) are eaten, not left; a portion stays the same; not accounted stays the same
   const na0 = C.eatUnacc(du), mm0 = C.eatPerPlate(du, 'mm');
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 4 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
@@ -534,7 +541,8 @@ assert.ok(r.results[0].again);
   assert.equal(op('entry', { e: { type: 'dnote', centre: 'MIN', date: '2026-11-24', data: { t: 'a' } } }, 'delivery').error, 'rights');
   // undo of the day by who counts: only today, only that centre, not the plan
   assert.equal(op('day_undo', { centre: 'MIN', date: '2026-11-23' }).error, 'fields');
-  const r = op('day_undo', { centre: 'MIN', date: '2026-11-24', byName: 'Daniela' }); assert.ok(r.ok && r.removed === 5, JSON.stringify(r));
+  // 6 with the dinner written on the day (beta 1.41)
+  const r = op('day_undo', { centre: 'MIN', date: '2026-11-24', byName: 'Daniela' }); assert.ok(r.ok && r.removed === 6, JSON.stringify(r));
   assert.equal(C.eatGet(db, 'dnote', 'MIN', '2026-11-24', ''), null); assert.ok(C.eatGet(db, 'dnote', 'NKW', '2026-11-24', ''));
   assert.equal(C.eatGet(db, 'people', 'MIN', '2026-11-24', 'Lunch'), null); assert.ok(C.eatGet(db, 'people', 'NKW', '2026-11-24', 'Lunch'));
   assert.ok(C.eatGet(db, 'plan', 'MIN', '2026-11-23', ''));
