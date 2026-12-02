@@ -146,6 +146,16 @@ with sync_playwright() as pw:
     assert p.locator('label.snap-btn').count() == 1, body(p)[:300]
     urllib.request.urlopen(B + '/__slow?ms=0').read(); p.wait_for_timeout(4200)
     assert p.locator('label.snap-btn').count() == 1   # the check behind said yes: still in
+    # beta 1.36: a sending that never answers gives up, and the next sending goes (S.syncing stayed on until the app was opened again)
+    p.evaluate("window.SYNC_MS = 800"); urllib.request.urlopen(B + '/__slow?ms=3000').read()
+    p.evaluate("queue({ kind: 'comment', c: { text: 'probe 1.36', screen: 'snap', byName: 'Test' } })"); p.wait_for_timeout(1800)
+    assert p.evaluate("[S.syncing, S.queue.length]") == [False, 1], p.evaluate("[S.syncing, S.queue.length]")
+    urllib.request.urlopen(B + '/__slow?ms=0').read(); p.evaluate("window.SYNC_MS = 0; sync()"); p.wait_for_timeout(3600)
+    assert p.evaluate("S.queue.length") == 0
+    dd = json.loads(urllib.request.urlopen(B + '/__dump').read()); assert len([c for c in dd['comments'] if c['text'] == 'probe 1.36']) == 1
+    dd['comments'] = [c for c in dd['comments'] if c['text'] != 'probe 1.36']   # the probe leaves no trace for the checks after
+    urllib.request.urlopen(urllib.request.Request(B + '/__load', data=json.dumps(dd).encode(), method='POST')).read()
+    p.evaluate("S.server.comments = S.server.comments.filter(c => c.text !== 'probe 1.36'); saveServer(); changed()")
     # beta 1.27 (Mauro, 1/12): "Notes saved today" at the bottom, well below the two choices; Back comes back to them
     nb = p.locator('main [data-a="go"][data-to="deliver"]').bounding_box(); assert nb['y'] - (hb['y'] + hb['height']) >= 40, (nb, hb)
     tapt(p, 'Notes saved today'); p.wait_for_timeout(200)
