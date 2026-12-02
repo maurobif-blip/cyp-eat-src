@@ -432,16 +432,18 @@ with sync_playwright() as pw:
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
     p.fill('#q_gv', '11'); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
     assert 'The portions given away cannot be more than the 10 portions left after the dinner.' in body(p), body(p)[:600]
+    p.locator('[data-a="estSet"][data-v="1"]').click(); p.wait_for_timeout(100)   # beta 1.39 (Giovanni, 2/12): leftovers told by the staff
     p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'LEFT FOR ANOTHER DAY 6' in p.inner_text('#din').replace('\n', ' ').upper(), p.inner_text('#din')
     assert '4 given away' in p.inner_text('#bal') and '6 portions left' in p.inner_text('#bal'), p.inner_text('#bal')
     tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
-    assert af.get('gv') == 4 and af['pr'] == 70, af
+    assert af.get('gv') == 4 and af['pr'] == 70 and af.get('est') is True, af
+    assert 'TOLD BY THE STAFF, NOT COUNTED' in body(p).upper()
     t = body(p); assert 'Given away (children, guard…)' in t and '4 portions' in t, t[:1500]
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4'
-    p.fill('#q_gv', ''); tapt(p, 'Save'); p.wait_for_timeout(600)
+    p.fill('#q_gv', ''); p.locator('[data-a="estSet"][data-v="0"]').click(); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
-    assert 'gv' not in af, af
+    assert 'gv' not in af and 'est' not in af, af
     t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
@@ -556,19 +558,20 @@ with sync_playwright() as pw:
     p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(800)
     # beta 1.11 (Mauro, 26/11): one page for accountability, no cover and no chapters: four numbers, the canteens with a verdict and their days, what to check, the food, the last weeks
     t = body(p); assert 'Canteens this week' in t and 'To check' in t and 'Food this week' in t and 'Last four weeks' in t and p.locator('[data-a="ovStart"]').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:900]
-    assert p.locator('.cyp-stat').count() == 4 and p.locator('a.ovc').count() == 4 and p.locator('a.ovc.cyp-c-minsundu .dg').count() == 7, p.locator('a.ovc').count()
-    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert 'Minsundu' in mn and 'To check' in mn and '1 of 4' in mn and 'Not accounted-35' in mn, mn
+    assert p.locator('.ovtiles a.ovlink[data-to="deliveries"]').count() >= 1 and p.locator('a.ovc').count() == 4 and p.locator('a.ovc.cyp-c-minsundu .dg').count() == 7, p.locator('a.ovc').count()
+    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert 'Minsundu' in mn and 'To check' in mn and 'Days complete' not in mn and 'Not accounted-35' in mn, mn
     assert p.locator('a.ovc.cyp-c-minsundu .dg--done').count() == 1 and p.locator('a.ovc.cyp-c-minsundu .dg--future').count() == 3, p.evaluate("[...document.querySelectorAll('a.ovc.cyp-c-minsundu .dg')].map(x => x.className).join(' ')")
     assert 'days not complete' in t and 'fridge' in t and 'Holy Family' not in p.text_content('a.ovc.cyp-c-luigi'), t[:2000]
     # beta 1.12 (Mauro, 26/11: "there is always the warning, there's too much alarm"): what is not written is grey and apart; colour only for what the numbers say
     lu = p.text_content('a.ovc.cyp-c-luigi'); assert 'Nothing written' in lu and 'To check' not in lu and p.locator('a.ovc.cyp-c-luigi .cyp-tag--warn, a.ovc.cyp-c-luigi .cyp-tag--danger').count() == 0, lu
-    assert 'Not written yet' in t and 'Luigi' in p.inner_text('[data-gaps]') and p.locator('[data-gaps] .cyp-tag').count() == 0 and 'Short in the fridge' in t and 'Food missing' not in t, t[:2500]
+    assert 'Not written yet' in t and 'Luigi' in p.inner_text('[data-gaps]') and p.locator('[data-gaps] .cyp-tag').count() == 0 and 'Fridge count' in t and 'Days complete' not in t and 'Eaten against the menu' not in t and 'Food missing' not in t, t[:2500]
     assert p.locator('.cyp-appbar__plate img').count() == 1 and p.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     shot(p, '10a_overview')
     # beta 1.30 (Mauro, 1/12: "che si aprano più schermate, e quindi vai avanti e indietro"): a day of a canteen is a page of its own (beta 1.29: the day opens from its letter)
     assert '1 COMMENT' in p.inner_text('a.ovc.cyp-c-minsundu').upper(), p.inner_text('a.ovc.cyp-c-minsundu')   # beta 1.32: the canteen shows its comments of the week
     assert p.locator('a.ovc.cyp-c-minsundu .dg--future[data-a]').count() == 0 and p.locator('a.ovc.cyp-c-minsundu .dg--go').count() == 4
     p.evaluate("window.scrollTo(0, 500)"); p.wait_for_timeout(100); y0 = p.evaluate("window.scrollY"); assert y0 > 0
+    y0 = p.evaluate("(() => { const r = document.querySelector('a.ovc.cyp-c-minsundu .dg--done').getBoundingClientRect(); window.scrollTo(0, window.scrollY + r.top - 300); return window.scrollY; })()"); p.wait_for_timeout(100)
     p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400)
     assert p.evaluate("S.scr") == 'ovday' and p.evaluate("window.scrollY") == 0 and p.locator('a.ovc').count() == 0 and p.locator('main .bk').count() == 1
     dy = p.inner_text('main').lower(); assert 'not enough food for 144 people' in dy and 'minsundu' in dy and 'thu 19 nov' in dy and 'nshima, fish, chicken' in dy and 'chicken 23 chickens' in dy and 'lunch 124' in dy and '143 g a portion' in dy, dy
@@ -601,11 +604,15 @@ with sync_playwright() as pw:
     p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'overview'
     t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[t.find('Canteens this week'):][:1500]
     # beta 1.23 (review 1/12): the tile counts only the days that are over or complete: never more counted days than open days
-    import re as _re; tl = p.locator('.cyp-stat').first.inner_text(); m_ = _re.search(r'(\d+) of (\d+) open days? counted', tl); assert m_ and int(m_.group(1)) <= int(m_.group(2)), tl
+    # beta 1.39 (Mauro, 2/12): the boxes open their page; the fridge of this week and the week before, canteen by canteen
+    fc = p.inner_text('main').split('Fridge count')[1][:600]; assert 'Minsundu' in fc and 'Luigi' in fc and 'THIS WEEK' in fc.upper(), fc
+    p.locator('.ovtiles a.ovlink[data-to="deliveries"]').first.click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'deliveries'; p.locator('main .bk').click(); p.wait_for_timeout(300)
+    p.locator('[data-a="ovFridge"][data-id="MIN"]').click(); p.wait_for_timeout(300); assert p.evaluate("[S.scr, S.ovC]") == ['ovcentre', 'MIN'] and p.locator('[data-check="MIN"]').count() == 1
+    p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'overview'
     assert p.evaluate("JSON.stringify(doneDays({ days: [{ date: '2026-11-18', st: 'part', eaten: 90, plan: 100 }, { date: '2026-11-19', st: 'today', eaten: 50, plan: 120 }] }, '2026-11-19'))") == '{"open":1,"days":1,"eaten":90,"plan":100,"eatenPl":90}'
     assert p.evaluate("doneDays({ days: [{ date: '2026-11-19', st: 'done', eaten: 50, plan: 120 }] }, '2026-11-19').days") == 1
     assert 'The 4 weeks up to Thu 19 Nov (a day counts once it is over or complete)' in t, t[t.find('What the counts say'):][:900]
-    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and p.locator('.cyp-stat__figure').nth(2).inner_text() == '1', t[:3000]
+    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and '1 food short' in p.inner_text('main').split('Fridge count')[1][:400], t[:3000]
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
     dl.value.save_as('/tmp/eat_export.xlsx')
@@ -761,7 +768,7 @@ with sync_playwright() as pw:
     p.evaluate("queue({ kind: 'start_clean', confirm: 'START' }); render()"); p.wait_for_timeout(1500)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); live = [e for e in db['entries'] if not e.get('del')]
     assert sorted(e['data']['no'] for e in live) == notes0 and all(e['type'] == 'note' for e in live), [e['key'] for e in live if e['type'] != 'note']
-    t = body(p); fig = p.locator('.cyp-stat__figure').first.inner_text(); assert fig.strip() in ('–', '-', '') and 'Canteens this week' in t, (fig, t[:300])
+    t = body(p); assert 'Canteens this week' in t and 'Fridge count' in t, t[:300]
     assert p.evaluate("view().entries.every(e => e.type === 'note')") and p.evaluate("view().names.length") == 2 and p.evaluate("(view().comments || []).length") >= 1
     shot(p, '30_start_clean')
     # beta 1.7 (Daniela, 26/11): undo the data of today, and a day when nobody of the team was at the centre

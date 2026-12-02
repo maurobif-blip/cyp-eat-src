@@ -139,4 +139,13 @@ img.photo.rdimg.rdbig { max-height: 70vh; }
 .eat-home:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* beta 1.33: a quick second press on a button never zooms the page (presses repeated by hands that shake) */
 button, a, label, select, input, textarea, [data-a] { touch-action: manipulation; }
+/* beta 1.39: an overview box opens its page */
+.ovlink { text-decoration: none; color: inherit; cursor: pointer; }
+.ovlink:hover, .ovlink:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.ovlink .cyp-stat__label { display: flex; justify-content: space-between; align-items: center; }
+.ovfr { display: flex; flex-direction: column; gap: var(--space-1, 4px); padding: var(--space-3, 12px) 0; border-bottom: 1px solid var(--line, #dde3ea); text-decoration: none; color: inherit; min-height: 48px; }
+.ovfr:last-child { border-bottom: 0; }
+.ovfr__name { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+.ovfr__wk { display: flex; gap: var(--space-2, 8px); align-items: center; flex-wrap: wrap; }
+.ovfr__wk .muted { min-width: 80px; }
 </style>

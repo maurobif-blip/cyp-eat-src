@@ -1,6 +1,6 @@
 /* CYP EAT: the rules. The same text runs in the Google script (shared database), in the app (to show a change at once)
    and in the tests. Plain ES5 so it runs everywhere. */
-var EAT_VERSION = 'beta 1.38';
+var EAT_VERSION = 'beta 1.39';
 var EAT_MEALS = ['Breakfast', 'Lunch', 'Dinner'];
 /* the meals a centre can have now (20/11: breakfast is left out for now; old breakfast counts are still read) */
 var EAT_MEALS_ON = ['Lunch', 'Dinner'];
@@ -328,7 +328,7 @@ function eatDayUse(db, centre, date) {
      At Minsundu the portions remained after lunch feed the dinner of the plan first; what is beyond is left for another day. */
   if (a && a.data.pr != null) {
     var pr = a.data.pr, din = out.dinner || 0, dinEat = Math.min(din, pr);
-    out.remained = pr; out.dinnerShort = din > pr ? din - pr : 0; out.leftPortions = pr - dinEat;
+    out.remained = pr; out.remainedTold = !!a.data.est; out.dinnerShort = din > pr ? din - pr : 0; out.leftPortions = pr - dinEat;
     if (out.base != null) { out.base = out.base - din + dinEat; out.plates = out.plates - din + dinEat; }
     /* beta 1.34: the portions given away after the meals are eaten: they leave the leftovers for the portions eaten (a portion stays the same) */
     var giv = Math.min(a.data.gv || 0, out.leftPortions); if (giv > 0) { out.given = giv; out.leftPortions -= giv; if (out.base != null) out.base += giv; }
@@ -861,6 +861,8 @@ function eatClean(db, type, d) {
     /* beta 1.34 (Michelle, Luigi 1/12: "we had 3 leftovers ... she gives it to the luigi kids or the guard for the night shift. So it's not wasted"):
        the portions remained given to eat the same day (children, the guard), so they are eaten, not left */
     var gvn = eatNum(d.gv); if (gvn != null && gvn > 0) pro.gv = Math.min(5000, Math.round(gvn));
+    /* beta 1.39 (Giovanni, Nkwazi 2/12: "not counted, just referred by the staff. Accurate? We aren't sure"): the leftovers told by the staff */
+    if (d.est === true) pro.est = true;
     return pro;
   }
   if (type === 'dafter' && (d.pz || d.ps)) return { q: qs(d.q), nc: ncs(d.nc), u: us(d.u), pz: qs(d.pz), ps: qs(d.ps) };

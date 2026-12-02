@@ -15,7 +15,9 @@ SCREENS.after = function () {
   return backLink() + title('Leftovers') + dayTitle() + skipNote('after') +
     (din != null ? '<p>Count the portions remained <strong>after lunch</strong>. The dinner (sapa) eats the portions of the menu of the week; what is beyond is left for another day.</p>'
       : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
-    card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1)) + byFoodCard(db, b) +
+    card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1) +
+      /* beta 1.39 (Giovanni, Nkwazi 2/12): counted, or only told by the staff */
+      choice('How do you know?', [{ l: 'I counted them', on: !S.f.est, at: 'data-a="estSet" data-v="0"' }, { l: 'The staff told me (not counted)', on: !!S.f.est, at: 'data-a="estSet" data-v="1"' }], { name: 'est' })) + byFoodCard(db, b) +
     /* beta 1.34 (Michelle, Luigi 1/12): the portions remained given to eat today are not wasted */
     card(qRow('gv', din != null ? 'Of the portions left after the dinner, given away today' : 'Of these, given away today', 'portions', S.f.q.gv, undefined, 1) +
       small('Given to eat today, for example to the children or the guard of the night. They count as eaten, not as left.')) +
@@ -132,7 +134,7 @@ function ppCard(db) {
     ids.map(function (id) { return qRow('pp_' + id, 'Portions with ' + eatItem(db, id).name.toLowerCase(), 'portions', S.f.q['pp_' + id], undefined, 1); }).join(''));
 }
 function cookedCard(db) {
-  return card(h3('Portions cooked today') + '<p class="small muted">Count all the portions cooked today: every meal, supper and the kitchen staff included, and any food cooked for others.</p>' +
+  return card(h3('Portions cooked today') + '<p class="small muted">Count all the portions cooked today: every meal, supper and the kitchen staff included, and any food cooked for others. If the cook does not know how many (Giovanni, Nkwazi 2/12), leave it empty: the portions eaten and left still count.</p>' +
     qRow('pc', 'Portions cooked', 'portions', S.f.q.pc, undefined, 1) + '<div id="pcm">' + cookedMatch(db) + '</div>');
 }
 function cookedMatch(db) {
