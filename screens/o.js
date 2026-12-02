@@ -254,7 +254,7 @@ function enter(scr) {
     S.f.u = {}; rows.forEach(function (id) { var it = eatItem(db, id); if (!it || (it.unit === it.use && !EAT_ALT[id])) return; S.f.u[id] = scr === 'after' ? (bu[id] || 'use') : (e ? ((su && su[id]) || 'use') : 'unit'); });
     /* leftovers in portions: the size of one portion of each food; saved ones show again in portions */
     if (scr === 'before') { delete S.f.q.pc; S.f.q.pc = e && e.data.pc != null ? e.data.pc : null; S.f.pcw = e && e.data.pcw ? e.data.pcw : ''; Object.keys(S.f.q).forEach(function (k) { if (k.indexOf('pp_') === 0) delete S.f.q[k]; }); if (e && e.data.pp) for (var k10 in e.data.pp) S.f.q['pp_' + k10] = e.data.pp[k10]; }
-    if (scr === 'after') { S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
+    if (scr === 'after') { S.f.when = e ? (e.data.when || 'lunch') : ''; S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
     if (false) {
       S.f.ps = {}; rows.forEach(function (id) {
         var size = e && e.data.ps && e.data.ps[id] > 0 ? e.data.ps[id] : eatPortionSize(db, c, d, id); if (!(size > 0)) return;
@@ -862,6 +862,7 @@ A.frac = function (el) {
   var inp = document.getElementById('q_' + k); if (inp) inp.value = nv;
   liveUpdate();
 };
+A.afterWhen = function (el) { S.f.when = el.getAttribute('data-w'); render(); };
 A.fxSave = function (el) {
   var m = el.getAttribute('data-m'), n = eatNum(S.f.q['fx_' + m]);
   if (n == null) { errSignal(); S.notice = 'Write how many people ate at ' + m.toLowerCase() + ', then press Save.'; render(); return; }
@@ -881,7 +882,7 @@ function liveUpdate() {
   var pcm = document.getElementById('pcm'); if (pcm && S.scr === 'before') { var hadW = document.activeElement && document.activeElement.id === 'pcw'; pcm.innerHTML = cookedMatch(view()); if (hadW) { var w9 = document.getElementById('pcw'); if (w9) w9.focus(); } }
   if (S.scr === 'endweek' || S.scr === 'startweek') view().items.forEach(function (it) { var cv = document.getElementById('cv_' + it.id); if (cv) cv.innerHTML = countConvLine(it); });
   var bal = document.getElementById('bal'); if (bal && S.scr === 'after') { bal.innerHTML = balanceHtml(); var prn = eatNum(S.f.q.pr), pfs = document.querySelectorAll('[data-q^="pf_"]'); for (var pi = 0; pi < pfs.length; pi++) pfs[pi].placeholder = prn == null ? 0 : Math.round(prn); }
-  var dn = document.getElementById('din'); if (dn && S.scr === 'after') { var dv = dinnerPlanned(view(), S.sess.centre, S.date); if (dv != null) dn.innerHTML = dinnerSplit(dv, eatNum(S.f.q.pr), eatNum(S.f.q.gv)); }
+  var dn = document.getElementById('din'); if (dn && S.scr === 'after') { var dv = dinnerPlanned(view(), S.sess.centre, S.date); if (dv != null) dn.innerHTML = dinnerSplit(dv, eatNum(S.f.q.pr), eatNum(S.f.q.gv), S.f.when, dinWhere(view(), S.sess.centre, S.date)); }
   if (S.scr === 'endweek' || S.scr === 'startweek') { var st = eatStock(view(), S.sess.centre, S.f.date, S.scr === 'startweek'); view().items.forEach(function (it) { var box = document.getElementById('d_' + it.id); if (box && st[it.id]) box.innerHTML = endPill(it, st[it.id]); }); }
 }
 function qData() { var q = {}, nc = {}; for (var k in S.f.q) q[k] = eatNum(S.f.q[k]); for (k in S.f.nc) if (S.f.nc[k]) { nc[k] = true; q[k] = null; } return { q: q, nc: nc }; }
@@ -911,7 +912,10 @@ A.saveAfter = function () {
   var pr = afterPr(), prf = afterPrf();
   if (pr == null || pr < 0) { S.notice = 'Write the portions remained (0 if nothing remained).'; render(); return; }
   var da = { pr: Math.round(pr) }; if (prf) da.prf = prf;
-  var gv = eatNum(S.f.q.gv), din0 = dinnerPlanned(view(), S.sess.centre, S.date), room = Math.round(pr) - Math.min(din0 || 0, Math.round(pr));
+  var din0 = dinnerPlanned(view(), S.sess.centre, S.date);
+  if (din0 != null && !S.f.when) { errSignal(); S.notice = 'Choose when you counted: after lunch, or at the end of the day after dinner.'; render(); return; }
+  if (din0 != null && S.f.when === 'end') da.when = 'end';
+  var gv = eatNum(S.f.q.gv), room = Math.round(pr) - (da.when ? 0 : Math.min(din0 || 0, Math.round(pr)));
   if (gv != null && gv > room) { S.notice = 'The portions given away cannot be more than the ' + plural(room, 'portion', 'portions') + ' left' + (din0 != null ? ' after the dinner' : '') + '.'; render(); return; }
   if (gv > 0) da.gv = Math.round(gv);
   saveEntry('dafter', '', da); saveDayNote(); setStepSkip('after', false); go('today');

@@ -419,7 +419,7 @@ with sync_playwright() as pw:
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(100)
     assert 'Leftovers' in body(p)
     # beta 1.7 (Daniela, 26/11): only the portions remained; at Minsundu they feed the dinner of the menu of the week first
-    dayOpen(p); t = body(p); assert 'Portions remained (portions)' in t and 'after lunch' in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
+    dayOpen(p); t = body(p); assert 'Portions remained (portions)' in t and 'After lunch' in t and 'After dinner (sapa)' in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
     assert 'Write the portions remained' in p.inner_text('#bal')
     # beta 1.33: Save at the bottom with a number missing: the red message comes into view (it stayed at the top, out of sight)
     p.evaluate("window.scrollTo(0, document.body.scrollHeight)"); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
@@ -427,10 +427,13 @@ with sync_playwright() as pw:
     assert bt and bt[0] >= 0 and bt[1] <= bt[2] and 'Write the portions remained' in body(p), bt
     tapt(p, 'Save'); p.wait_for_timeout(200); assert p.evaluate("window.scrollY") == 0   # the same message again, again in view
     p.locator('[data-a="hideNotice"]').click(); p.wait_for_timeout(100)
+    # beta 1.42 (Mauro, 2/12): with a dinner, first say when the portions were counted
+    p.fill('#q_pr', '50'); tapt(p, 'Save'); p.wait_for_timeout(200); assert 'Choose when you counted: after lunch, or at the end of the day after dinner.' in body(p)
+    p.locator('[data-a="hideNotice"]').click(); p.locator('[data-a="afterWhen"][data-w="lunch"]').click(); p.wait_for_timeout(150); assert 'Portions remained after lunch (portions)' in body(p)
     p.fill('#q_pr', '50'); p.wait_for_timeout(150); t = p.inner_text('#din'); assert 'Only 50 portions remained for a dinner of 60: 10 missing.' in t, t
     p.fill('#q_pr', '69'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '70'
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
-    b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
+    b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left = 204 portions.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
     assert p.evaluate("(() => { const a = document.getElementById('q_pr').getBoundingClientRect().top, b = document.getElementById('dn').getBoundingClientRect().top, c = document.getElementById('bal').getBoundingClientRect().top; return a < b && b < c; })()")   # beta 1.39: under the portions remained
     assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == '' and p.inner_text('label[for="dn"]') == 'Anything unusual today? Why?'   # beta 1.35 (Daniela, 2/12)
@@ -440,6 +443,11 @@ with sync_playwright() as pw:
     assert len(dn) == 1 and dn[0]['data'] == {'t': 'Not enough food for 144 people, nothing remained'} and dn[0]['centre'] == 'MIN', dn
     p.locator('.ovfold__b[data-k="day"]').click(); p.wait_for_timeout(150); assert 'Not enough food for 144 people, nothing remained' in p.inner_text('[data-day]')
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#dn') == 'Not enough food for 144 people, nothing remained'
+    # beta 1.42: the leftovers saved after lunch open with "After lunch"; after dinner, all the portions remained are left and the dinner is eaten whole
+    assert p.locator('[data-a="afterWhen"][data-w="lunch"]').is_checked() and not p.locator('[data-a="afterWhen"][data-w="end"]').is_checked()
+    p.locator('[data-a="afterWhen"][data-w="end"]').click(); p.wait_for_timeout(150); t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER DINNER 70' in t and 'LEFT FOR ANOTHER DAY 70' in t, t
+    assert 'Portions remained after dinner (portions)' in body(p) and '+ 70 portions left = 264 portions' in p.inner_text('#bal'), p.inner_text('#bal')
+    p.locator('[data-a="afterWhen"][data-w="lunch"]').click(); p.wait_for_timeout(150)
     # beta 1.33: a comment changed and left without Save is kept
     p.fill('#dn', 'Not enough food for 144 people, nothing remained. Gas finished'); p.locator('main .bk').click(); p.wait_for_timeout(300)
     for _ in range(20):

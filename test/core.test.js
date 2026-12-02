@@ -527,6 +527,12 @@ assert.ok(r.results[0].again);
   assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-23', 'Dinner'), { n: 56, from: 'day' }); du = C.eatDayUse(db, 'MIN', '2026-11-23'); assert.deepEqual([du.plates, du.dinner, du.peopleMissing], [160, 56, 0]);
   assert.ok(ent('people', 'MIN', '2026-11-24', 'Dinner', { n: 50, done: true }).ok); assert.equal(C.eatDayUse(db, 'MIN', '2026-11-24').dinner, 50); assert.equal(C.eatPlanCheck(db, 'MIN', '2026-11-24').people.find(x => x.meal === 'Dinner').counted, 50);
   assert.ok(ent('people', 'MIN', '2026-11-24', 'Dinner', { n: 0, skip: true }).ok); assert.deepEqual(C.eatFixedDay(db, 'MIN', '2026-11-24', 'Dinner'), { n: 40, from: 'plan' }); du = C.eatDayUse(db, 'NKW', '2026-11-24');
+  // beta 1.42 (Mauro, 2/12): leftovers counted at the end of the day, after the dinner: the dinner is eaten whole, all the portions remained are left
+  assert.ok(ent('dbefore', 'MIN', '2026-11-23', '', { q: { mm: 1 }, pc: 176 }).ok); assert.ok(ent('dafter', 'MIN', '2026-11-23', '', { pr: 6 }).ok);
+  du = C.eatDayUse(db, 'MIN', '2026-11-23'); assert.deepEqual([du.base, du.dinnerShort, du.leftPortions, C.eatUnacc(du)], [110, 50, 0, 66]);
+  assert.ok(ent('dafter', 'MIN', '2026-11-23', '', { pr: 6, when: 'end' }).ok); du = C.eatDayUse(db, 'MIN', '2026-11-23');
+  assert.deepEqual([du.base, du.dinnerShort, du.leftPortions, du.atEnd, C.eatUnacc(du)], [160, 0, 6, true, 10]); assert.ok(ent('dafter', 'MIN', '2026-11-23', '', { pr: 6, when: 'x' }).ok); assert.equal(C.eatDayUse(db, 'MIN', '2026-11-23').atEnd, false);
+  du = C.eatDayUse(db, 'NKW', '2026-11-24');
   // beta 1.34 (Michelle, Luigi 1/12): portions remained given away (children, the guard) are eaten, not left; a portion stays the same; not accounted stays the same
   const na0 = C.eatUnacc(du), mm0 = C.eatPerPlate(du, 'mm');
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 4 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
