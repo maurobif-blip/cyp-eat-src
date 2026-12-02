@@ -539,6 +539,16 @@ assert.ok(r.results[0].again);
   assert.equal(C.eatGet(db, 'people', 'MIN', '2026-11-24', 'Lunch'), null); assert.ok(C.eatGet(db, 'people', 'NKW', '2026-11-24', 'Lunch'));
   assert.ok(C.eatGet(db, 'plan', 'MIN', '2026-11-23', ''));
   assert.equal(op('day_undo', { centre: 'NKW', date: '2026-11-24' }, 'delivery').error, 'rights');
+  // beta 1.37 (QA, 2/12): the undo done without internet on its day and sent the next day is still taken; only what was written before it goes
+  assert.ok(ent('staff', 'NKW', '2026-11-24', '', { n: 3 }, '2026-11-24T15:00:00Z').ok);
+  assert.ok(ent('people', 'NKW', '2026-11-24', 'Lunch', { n: 7, done: true }, '2026-11-24T17:00:00Z').ok);
+  const keepNow = now; now = '2026-11-25T07:00:00Z';
+  assert.equal(op('day_undo', { centre: 'NKW', date: '2026-11-24' }).error, 'fields');   // no time: only today, as before
+  const r2 = op('day_undo', { centre: 'NKW', date: '2026-11-24', at: '2026-11-24T16:00:00Z' }); assert.ok(r2.ok && r2.removed >= 1, JSON.stringify(r2));
+  assert.equal(C.eatGet(db, 'staff', 'NKW', '2026-11-24', ''), null); assert.equal(C.eatGet(db, 'people', 'NKW', '2026-11-24', 'Lunch').data.n, 7);
+  now = '2026-12-03T07:00:00Z'; assert.equal(op('day_undo', { centre: 'NKW', date: '2026-11-24', at: '2026-11-24T16:00:00Z' }).error, 'fields');   // more than a week late
+  assert.equal(op('day_undo', { centre: 'NKW', date: '2026-11-24', at: '2026-11-23T16:00:00Z' }).error, 'fields');   // done on another day
+  now = keepNow;
 }
 // beta 1.8 (Mauro 26/11): the count of the fridge without a scale: about, chicken in pieces, kg foods in bags of about so many kg
 {

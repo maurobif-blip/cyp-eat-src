@@ -30,7 +30,7 @@ A.saveStaff = function () { var v = eatNum(S.f.staffN); if (v == null || v < 0 |
 A.cdinleft = function (el) { var c = eatCentre(view(), el.getAttribute('data-id')); queue({ kind: 'centre_dinleft', cid: c.id, on: !eatDinLeft(view(), c.id) }); S.keepScroll = true; render(); };
 A.switchAsk = function () { peopleFlush(); signOut(''); };
 A.undoAsk = function () { openModal(undoModal); };
-A.undoDo = function () { queue({ kind: 'day_undo', centre: S.sess.centre, date: S.date, byName: myName() || '' }); closeModal(); S.good = 'The data of today at ' + centreName(S.sess.centre) + ' was taken out. It can be written again.'; S.keepScroll = true; render(); };
+A.undoDo = function () { queue({ kind: 'day_undo', centre: S.sess.centre, date: S.date, byName: myName() || '', at: nowIso() }); closeModal(); S.good = 'The data of today at ' + centreName(S.sess.centre) + ' was taken out. It can be written again.'; S.keepScroll = true; render(); };
 A.absentAsk = function () { openModal(absentModal); };
 A.absentDo = function () { saveEntry('dskip', '', { on: true, absent: true }); closeModal(); S.keepScroll = false; render(); };
 function undoModal() {

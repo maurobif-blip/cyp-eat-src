@@ -324,7 +324,7 @@ function outStore(mode, fn, done) {
 function outDraw() { if (S.sess && (S.scr === 'snap' || S.scr === 'deliver')) bgRender(); }
 /* a new picture: kept first, then sent. If the phone cannot keep it, it stays in the open app and the screen says so */
 function outAdd(data, cb) {
-  var rec = { id: uid(), at: nowIso() };
+  var rec = { id: uid(), at: nowIso(), mode: S.sess ? S.sess.mode : '', cred: S.sess ? S.sess.cred : '', db: S.cfg ? linkCode(S.cfg) : '' }; keepLink(S.cfg);
   outStore('readwrite', function (st) { return st.put(data, rec.id); }, function (res, fail) {
     if (fail) { OUT.mem[rec.id] = data; OUT.noKeep = true; }
     OUT.list.push(rec); KV.set('out', OUT.list);
@@ -335,21 +335,24 @@ function outAdd(data, cb) {
 function outData(id, cb) { if (OUT.mem[id]) return cb(OUT.mem[id]); outStore('readonly', function (st) { return st.get(id); }, function (res) { cb(res || null); }); }
 function outDrop(id) { delete OUT.mem[id]; OUT.list = OUT.list.filter(function (x) { return x.id !== id; }); KV.set('out', OUT.list); outStore('readwrite', function (st) { return st['delete'](id); }, function () {}); }
 function outFlush() {
-  if (OUT.busy || !OUT.list.length || !S.cfg || !S.sess || S.sess.mode === 'entry') return;
-  OUT.busy = true; var rec = OUT.list[0];
+  if (OUT.busy || !OUT.list.length) return;
+  /* beta 1.37: a photo goes with the access that took it, also when another access is signed in; an old photo without it waits for Deliveries */
+  var rec = OUT.list[0], cfg = linkCfg(rec.db), mode = rec.cred ? rec.mode : (S.sess && S.sess.mode !== 'entry' ? S.sess.mode : ''), cred = rec.cred || (S.sess ? S.sess.cred : '');
+  if (!cfg || !mode) return;
+  OUT.busy = true;
   outData(rec.id, function (data) {
     /* the picture is not on the phone any more (it could not be kept and the app was closed): it has to be taken again */
     if (!data) { outDrop(rec.id); OUT.lost++; KV.set('outlost', OUT.lost); OUT.busy = false; outDraw(); return outFlush(); }
     outDraw();
-    post({ action: 'photo_put', mode: S.sess.mode, cred: S.sess.cred, id: rec.id, at: rec.at, image: data }, 180000).then(function (res) {
+    post({ action: 'photo_put', mode: mode, cred: cred, id: rec.id, at: rec.at, image: data }, 180000, cfg).then(function (res) {
       OUT.busy = false;
       if (res && res.ok) { outDrop(rec.id); S.online = true; S.inboxAt = 0; outDraw(); return outFlush(); }
-      if (res && res.error === 'pin') return signOut('The deliveries PIN has changed. Sign in again.');
+      if (res && res.error === 'pin') return S.sess && S.sess.mode === mode ? signOut('The deliveries PIN has changed. Sign in again.') : outDraw();
       outDraw();
     })['catch'](function () { OUT.busy = false; outDraw(); });
   });
 }
-setInterval(function () { if (S.sess) { outFlush(); inboxDoneFlush(); } }, 30000);
+setInterval(function () { outFlush(); if (S.sess) inboxDoneFlush(); }, 30000);
 window.addEventListener('online', function () { outFlush(); inboxDoneFlush(); });
 document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && S.sess) { outFlush(); inboxDoneFlush(); } });
 /* the screen of the person who takes the pictures: one button, and what happened to the pictures (W3C, Making Content Usable for People with

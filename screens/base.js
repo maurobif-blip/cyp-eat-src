@@ -18,6 +18,16 @@ var S = {
   scr: '', date: '', meal: '', f: {}, pin: '', msg: '', notice: '', modal: null, busy: false, online: navigator.onLine, lastSync: '', syncing: false,
   week: '', item: 'mm', installEvt: null
 };
+/* beta 1.37 (QA of the use without internet, 2/12): each change waiting carries the database (db, the code of its link) and the access that
+   made it (mode, qcred; the link in qdb: names of their own, so they never clash with a field of the change itself, like the cred of pin_set). It is sent with those, also after Change access, Sign out or another link: before, a change made with Enter data and
+   sent after the Deliveries sign-in was refused and thrown away, and another link emptied the list. The list is read again from the
+   storage of the phone before each change, so two open tabs no longer write over each other's list. */
+function keepLink(cfg) { if (!cfg) return; var m = KV.get('links', {}); m[linkCode(cfg)] = cfg; KV.set('links', m); }
+function linkCfg(id) { if (!id || (S.cfg && linkCode(S.cfg) === id)) return S.cfg; return KV.get('links', {})[id] || null; }
+function qFresh() { S.queue = KV.get('queue', []); return S.queue; }
+/* a change for the access signed in now, on this link */
+/* (the access signed in now has the newest PIN of its kind: a change made before a PIN change goes with it) */
+function qMine(o) { return !!S.sess && !!S.cfg && (!o.qdb || o.qdb === linkCode(S.cfg)) && o.mode === S.sess.mode; }
 var V = null; /* what the screens show: the copy from the server plus the changes still waiting */
 var HIDDEN_ITEMS = ['veg'];
 function view() {
@@ -25,7 +35,8 @@ function view() {
   var src = S.server || { rev: 0, settings: {}, names: [], centres: eatDefaultCentres(), items: eatDefaultItems(), entries: [], comments: [] };
   var db = JSON.parse(JSON.stringify(src));
   db.opIds = []; db.settings = db.settings || {};
-  for (var i = 0; i < S.queue.length; i++) { try { eatApply(db, S.queue[i].mode, S.queue[i], nowIso(), null); } catch (e) {} }
+  var here = S.cfg ? linkCode(S.cfg) : '';
+  for (var i = 0; i < S.queue.length; i++) { if (S.queue[i].qdb && S.queue[i].qdb !== here) continue; try { eatApply(db, S.queue[i].mode, S.queue[i], nowIso(), null); } catch (e) {} }
   /* Daniela, 26/11: "vegetables we don't care for now": hidden from every screen, the data stays */
   db.items = db.items.filter(function (it) { return HIDDEN_ITEMS.indexOf(it.id) < 0; });
   V = db; return V;

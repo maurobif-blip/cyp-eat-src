@@ -105,13 +105,16 @@ function placeClass(id) { return PLACE_CLASS[id] || 'cyp-c-other'; }
 
 /* the pages go at the bottom on a phone and in a second row of the bar on a computer */
 var WIDE = window.matchMedia ? window.matchMedia('(min-width: 900px)') : { matches: false }; /* screen-computer of the design system */
+/* the changes and the photos still on this phone, of every access */
+function waitingCount() { return S.queue.length + ((typeof OUT !== 'undefined' && OUT.list) ? OUT.list.length : 0); }
 function hasNav() { return !!(S.sess && NAV[S.scr]); }
 /* The app bar: wordmark, where the person is, and the state of the data with its word. Nothing else: Comment, Change and Sign out are under More.
    Without internet the banner stays under the bar. The first screens have no bar. */
 function whereText() { var m = S.sess.mode; return m === 'admin' ? 'Overview' : (m === 'delivery' ? 'Deliveries' : (S.sess.centre ? centreName(S.sess.centre) + ', ' + (S.meal || countMeals()[0] || 'Lunch').toLowerCase() : 'Enter data')); }
 function topBar() {
   if (!S.sess) return '';
-  var st = !S.online ? ['wifioff', 'Offline'] : (S.queue.length ? ['sync', 'Sending'] : ['okc', 'Saved']);
+  /* beta 1.37: the photos waiting count too; a slow connection and an answer of the database that is not yes are said */
+  var wait = waitingCount(), st = !S.online ? ['wifioff', 'Offline'] : (S.syncErr && wait ? ['alert', 'Not sent'] : (wait ? ['sync', S.slowNet ? 'Slow' : 'Sending'] : ['okc', 'Saved']));
   return '<header class="hdr"><div class="cyp-appbar cyp-appbar--fixed">' +
     /* beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark opens the first page of the access */
     '<button class="eat-home" data-a="home" aria-label="CYP EAT: back to the first page"><span class="cyp-appbar__plate"><img src="' + LOGO + '" alt="" width="133" height="28"></span></button><span class="cyp-appbar__where">' + esc(whereText()) + '</span>' +
@@ -120,7 +123,8 @@ function topBar() {
     /* beta 1.7 (comment of 26/11 from the overview): back to the page with the three accesses, top right; the More page is gone */
     '<button class="cyp-appbar__action" data-a="switchAsk" aria-label="Change access: back to the first page">' + ic('logout') + '</button>' +
     (S.cfg ? '<span class="cyp-appbar__sync" role="status">' + ic(st[0]) + '<span class="synct">' + st[1] + '</span></span>' : '') + '</div>' + (WIDE.matches && hasNav() ? navBar(true) : '') + '' +
-    (S.cfg && !S.online ? banner('warn', 'No internet. Saved on this ' + deviceWord() + '. It will send by itself.' + (S.queue.length ? ' ' + S.queue.length + ' to send.' : '')) : '') + '</header>';
+    (S.cfg && !S.online ? banner('warn', 'No internet. Saved on this ' + deviceWord() + '. It will send by itself.' + (wait ? ' ' + wait + ' to send.' : '')) : '') +
+    (S.cfg && S.online && S.syncErr && wait ? banner('danger', wait + ' not sent: the database answered "' + esc(S.syncErr) + '". It tries again by itself. If it stays, tell the office.') : '') + '</header>';
 }
 function centreName(id) { var c = eatCentre(view(), id); return c ? shown(c.name) : id; }
 function centreMeals() { var c = eatCentre(view(), S.sess.centre); return c ? c.meals : ['Lunch']; }

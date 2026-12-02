@@ -200,16 +200,18 @@ window.addEventListener('offline', function () { S.online = false; bgRender(); }
 if (WIDE.addEventListener) WIDE.addEventListener('change', function () { bgRender(); }); else if (WIDE.addListener) WIDE.addListener(function () { bgRender(); });
 window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.installEvt = e; KV.set('installed', false); if (S.modal === installModal) drawModal(); else bgRender(); setTimeout(installAsk, 1500); });
 window.addEventListener('appinstalled', function () { S.installEvt = null; KV.set('installed', true); if (S.modal === installModal) closeModal(); bgRender(); });
-setInterval(function () { if (S.sess && document.visibilityState === 'visible') sync(); }, 30000);
+setInterval(function () { if ((S.sess || S.queue.length) && document.visibilityState === 'visible') sync(); }, 30000);
+/* beta 1.37: another tab of this phone changed the list of the changes waiting: this tab takes it */
+window.addEventListener('storage', function (ev) { if (ev.key === 'eat-queue') { qFresh(); changed(); bgRender(); } });
 document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'hidden') { peopleFlush(); S.hiddenAt = Date.now(); return; }
+  if (document.visibilityState === 'hidden') { peopleFlush(); if (S.sess && S.scr === 'after') saveDayNote(); S.hiddenAt = Date.now(); return; }
   if (!S.sess) return;
   var away = S.hiddenAt ? Date.now() - S.hiddenAt : 0; S.hiddenAt = 0;
   /* back after 30 minutes: the day is asked again; from the count of the people (saved by itself) the centre too */
   newDay(); if (away > 30 * 60000 && S.dayOk && S.sess.mode === 'entry') { askDay(true); if (S.scr === 'people') { peopleFlush(); S.afterCentre = 'people'; S.scr = 'centre'; } bgRender(); }
   sync();
 });
-window.addEventListener('pagehide', function () { peopleFlush(); });
+window.addEventListener('pagehide', function () { peopleFlush(); if (S.sess && S.scr === 'after') saveDayNote(); });
 /* the app left open overnight, with or without internet: the next day starts on the new date */
 function newDay() {
   var t = todayStr(); if (!S.today) S.today = t;

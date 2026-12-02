@@ -150,6 +150,7 @@ with sync_playwright() as pw:
     p.evaluate("window.SYNC_MS = 800"); urllib.request.urlopen(B + '/__slow?ms=3000').read()
     p.evaluate("queue({ kind: 'comment', c: { text: 'probe 1.36', screen: 'snap', byName: 'Test' } })"); p.wait_for_timeout(1800)
     assert p.evaluate("[S.syncing, S.queue.length]") == [False, 1], p.evaluate("[S.syncing, S.queue.length]")
+    assert p.inner_text('.cyp-appbar__sync') == 'Slow' and p.evaluate("S.online") is True, p.inner_text('.cyp-appbar__sync')   # beta 1.37: slow, not "Offline"
     urllib.request.urlopen(B + '/__slow?ms=0').read(); p.evaluate("window.SYNC_MS = 0; sync()"); p.wait_for_timeout(3600)
     assert p.evaluate("S.queue.length") == 0
     dd = json.loads(urllib.request.urlopen(B + '/__dump').read()); assert len([c for c in dd['comments'] if c['text'] == 'probe 1.36']) == 1
@@ -903,6 +904,54 @@ with sync_playwright() as pw:
     # the choice stays on the phone; English again
     p.locator('[data-a="dvHand"]').click(); p.wait_for_timeout(200); assert 'Delivery note iipya' in body(p)
     p.locator('[data-a="lang"][data-v="en"]').click(); p.wait_for_timeout(150); t = body(p); assert 'New delivery note' in t and 'Chicken (chickens)' in t and 'Inkoko' not in t, t[:600]
+    # beta 1.37 (QA of the use without internet, 2/12): what waits on the phone is sent with the access that made it, whoever signs in after,
+    # whatever link is opened, and two tabs never write over each other's list
+    ctx = br.new_context(viewport={'width': 390, 'height': 844}); ctx.add_init_script("(() => { const D = Date, off = " + str(OFF) + "; class FD extends D { constructor(...a) { if (a.length === 0) super(D.now() + off); else super(...a); } static now() { return D.now() + off; } } window.Date = FD; })()")
+    q = ctx.new_page(); q.on('pageerror', lambda e: errors.append(str(e)))
+    q.goto(B + '/?db=' + code); q.wait_for_timeout(1200)
+    q.locator('[data-a="mode"][data-m="entry"]').click(); pin(q, '1234')
+    if q.locator('#modal [data-a="installNo"]').count(): q.locator('#modal [data-a="installNo"]').last.click(); q.wait_for_timeout(150)
+    if q.locator('[data-a="pickName"]').count(): q.locator('[data-a="pickName"]').first.click(); q.wait_for_timeout(150)
+    if q.locator('[data-a="pickCentre"][data-id="NKW"]').count(): q.locator('[data-a="pickCentre"][data-id="NKW"]').click(); q.wait_for_timeout(150)
+    if q.locator('[data-a="dayConfirm"]').count(): q.locator('[data-a="dayConfirm"]').click(); q.wait_for_timeout(150)
+    def live(t, c, m=''):
+        return [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == t and e['centre'] == c and (not m or e['meal'] == m) and not e.get('del')]
+    ctx.set_offline(True); urllib.request.urlopen(B + '/__down').read()
+    q.evaluate("saveEntry('staff', '', { n: 4 }, '2026-11-19')"); q.wait_for_timeout(300); assert q.evaluate("S.queue.length") == 1
+    signout(q); t = body(q); assert '1 change made on this ' in t and 'is waiting for internet. It goes by itself, with the access that made it.' in t, t[:1200]
+    ctx.set_offline(False); urllib.request.urlopen(B + '/__up').read()
+    q.evaluate("window.dispatchEvent(new Event('online'))"); q.wait_for_timeout(2500)
+    st = live('staff', 'NKW'); assert len(st) == 1 and st[0]['data']['n'] == 4 and st[0]['mode'] == 'entry', st   # sent signed out, as Enter data
+    assert q.evaluate("S.queue.length") == 0 and 'waiting for internet' not in body(q)
+    # signed out offline again, then Deliveries signs in: the change of Enter data is not refused (Deliveries signed in once with internet before)
+    q.locator('[data-a="mode"][data-m="delivery"]').click(); pin(q, '5555'); q.wait_for_timeout(300); signout(q)
+    q.locator('[data-a="mode"][data-m="entry"]').click(); pin(q, '1234'); q.wait_for_timeout(300)
+    if q.locator('[data-a="pickName"]').count(): q.locator('[data-a="pickName"]').first.click(); q.wait_for_timeout(150)
+    if q.locator('[data-a="pickCentre"][data-id="NKW"]').count(): q.locator('[data-a="pickCentre"][data-id="NKW"]').click(); q.wait_for_timeout(150)
+    if q.locator('[data-a="dayConfirm"]').count(): q.locator('[data-a="dayConfirm"]').click(); q.wait_for_timeout(150)
+    assert q.evaluate("S.sess.centre") == 'NKW', q.evaluate("S.sess")
+    ctx.set_offline(True); urllib.request.urlopen(B + '/__down').read()
+    q.evaluate("saveEntry('staff', '', { n: 5 }, '2026-11-19')"); q.wait_for_timeout(200); signout(q)
+    q.locator('[data-a="mode"][data-m="delivery"]').click(); pin(q, '5555'); q.wait_for_timeout(300)
+    ctx.set_offline(False); urllib.request.urlopen(B + '/__up').read(); q.evaluate("window.dispatchEvent(new Event('online'))"); q.wait_for_timeout(3000)
+    st = live('staff', 'NKW'); assert len(st) == 1 and st[0]['data']['n'] == 5 and st[0]['mode'] == 'entry' and 'refused' not in body(q), (st, body(q)[:300])
+    # two tabs of the same phone, both offline: neither list is lost
+    q2 = ctx.new_page(); q2.goto(B + '/?db=' + code); q2.wait_for_timeout(1500)
+    ctx.set_offline(True); urllib.request.urlopen(B + '/__down').read()
+    q.evaluate("queue({ kind: 'comment', c: { text: 'tab one 1.37', screen: 'snap', byName: 'T' } })"); q2.evaluate("queue({ kind: 'comment', c: { text: 'tab two 1.37', screen: 'snap', byName: 'T' } })")
+    q.wait_for_timeout(300); assert q.evaluate("KV.get('queue', []).length") == 2 and q.evaluate("S.queue.length") == 2, q.evaluate("KV.get('queue', [])")
+    q.close(); ctx.set_offline(False); urllib.request.urlopen(B + '/__up').read(); q2.evaluate("window.dispatchEvent(new Event('online'))"); q2.wait_for_timeout(3000)
+    cm = [c['text'] for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'].endswith('1.37')]
+    assert sorted(cm) == ['tab one 1.37', 'tab two 1.37'], cm
+    # another link opened while a change waits (the database not answering): the change stays and goes to its own database
+    urllib.request.urlopen(B + '/__down').read()
+    q2.evaluate("queue({ kind: 'comment', c: { text: 'before the other link 1.37', screen: 'snap', byName: 'T' } })")
+    other = base64.urlsafe_b64encode((B + '/db|otherkey').encode()).decode().rstrip('=')
+    q2.goto(B + '/?db=' + other); q2.wait_for_timeout(1200); assert q2.evaluate("KV.get('queue', []).length") == 1
+    urllib.request.urlopen(B + '/__up').read(); q2.evaluate("window.dispatchEvent(new Event('online'))"); q2.wait_for_timeout(3000)
+    cm = [c['text'] for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == 'before the other link 1.37']
+    assert cm == ['before the other link 1.37'] and q2.evaluate("KV.get('queue', []).length") == 0, cm
+    ctx.close()
     br.close()
 print('errors:', [e for e in errors if 'ERR_INTERNET_DISCONNECTED' not in e])
 print('UI test passed')

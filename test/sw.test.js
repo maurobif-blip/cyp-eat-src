@@ -41,7 +41,10 @@ function hang() { return new Promise(function () {}); }
   var w = world({ 'index.html': 'old page' }, hang), a = w.ask('index.html', 'navigate');
   await later(30); assert.strictEqual(a.got, null, 'not before WAIT');
   await later(80); assert(a.got && a.got.body === 'old page', 'the kept page after WAIT');
-  /* 2. the address with ?db=… opens the kept page too */
+  /* 1b. beta 1.37: after one wait in vain, the next file of the page is taken from the phone at once */
+  w = world({ 'index.html': 'old page', 'core.js': 'old core' }, hang); a = w.ask('index.html', 'navigate');
+  await later(110); assert(a.got, 'page after WAIT'); var b2 = w.ask('core.js'); await later(15); assert(b2.got && b2.got.body === 'old core', 'core.js at once after a wait in vain');
+    /* 2. the address with ?db=… opens the kept page too */
   w = world({ 'index.html': 'old page' }, hang); a = w.ask('?db=abc', 'navigate');
   await later(120); assert(a.got && a.got.body === 'old page', 'a navigation opens index.html');
   /* 3. GitHub hangs and nothing is kept: it waits, then takes the newer file when it comes */
@@ -60,5 +63,5 @@ function hang() { return new Promise(function () {}); }
   /* 7. no internet and nothing kept: an error, not a hang */
   w = world({}, function () { return Promise.reject(new TypeError('net')); }); a = w.ask('fonts/x.woff2');
   await later(20); assert(a.err, 'an error');
-  console.log('sw tests 1.31: all passed');
+  console.log('sw tests 1.37: all passed');
 })().catch(function (e) { console.error(e); process.exit(1); });

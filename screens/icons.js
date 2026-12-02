@@ -48,7 +48,9 @@ function parseLink(text) {
 function linkCode(cfg) { return btoa(cfg.url + '|' + cfg.key).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
 function useLink(cfg) {
   if (S.cfg && S.cfg.url === cfg.url && S.cfg.key === cfg.key) return;
-  S.cfg = cfg; KV.set('cfg', cfg); S.server = null; KV.del('server'); S.queue = []; KV.set('queue', []); S.sess = null; KV.del('sess'); changed();
+  /* the changes waiting for the old link stay, and go to it (beta 1.37) */
+  keepLink(S.cfg); keepLink(cfg);
+  S.cfg = cfg; KV.set('cfg', cfg); S.server = null; KV.del('server'); S.sess = null; KV.del('sess'); changed();
 }
 function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
 /* the app put on the home screen opens its own address: it must carry the link, because on iPhone it does not see what Safari saved */
@@ -66,9 +68,9 @@ function readLink() {
   try { history.replaceState(null, '', location.pathname + (S.cfg && !isStandalone() ? '?db=' + linkCode(S.cfg) : '')); } catch (e) {}
   setManifest();
 }
-function post(req, ms) {
-  req.key = S.cfg.key;
-  var p = fetch(S.cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' }).then(function (r) { return r.json(); });
+function post(req, ms, cfg) {
+  cfg = cfg || S.cfg; req.key = cfg.key;
+  var p = fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(req), redirect: 'follow' }).then(function (r) { return r.json(); });
   if (!ms) return p;
   return Promise.race([p, new Promise(function (ok, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]);
 }
@@ -85,23 +87,28 @@ function hello() {
 var syncTimer = null;
 function syncSoon() { clearTimeout(syncTimer); syncTimer = setTimeout(sync, 400); }
 function sync() {
-  if (!S.cfg || !S.sess || S.syncing) return Promise.resolve();
+  if (!S.cfg || S.syncing) return Promise.resolve();
+  qFresh();
+  if (!S.sess) return sendOthers();
   S.syncing = true;
-  var ops = S.queue.slice(0, 40), sent = {};
+  var ops = S.queue.filter(qMine).slice(0, 40), sent = {};
   ops.forEach(function (o) { sent[o.id] = 1; });
   var full = S.fullNext;
   /* beta 1.36: a request that never answers (weak network, Ndola 2/12) gives up after SYNC_MS; before, it left S.syncing on and nothing
      more was sent until the app was opened again. A change sent twice is harmless: each one has its id and its key */
   return post({ action: 'sync', mode: S.sess.mode, cred: S.sess.cred, since: full || !S.server ? 0 : S.server.rev || 0, ops: ops }, window.SYNC_MS || 60000).then(function (res) {
-    S.syncing = false; S.online = true;
+    S.syncing = false; S.online = true; S.slowNet = false;
     if (!res || !res.ok) {
       if (res && (res.error === 'pin' || res.error === 'empty')) { signOut('The PIN has changed. Sign in again.'); }
       else if (res && res.error === 'locked') S.notice = 'Too many wrong PINs. Wait one minute.';
+      /* beta 1.37: any other answer of the database is said, not left as "Sending" for ever */
+      else S.syncErr = (res && res.error) || 'no answer';
       bgRender(); return;
     }
+    S.syncErr = '';
     var bad = (res.results || []).filter(function (r) { return !r.ok; });
-    if (bad.length) S.notice = plural(bad.length, 'change was', 'changes were') + ' refused by the database (' + bad.map(function (b) { return b.error; }).join(', ') + ').';
-    S.queue = S.queue.filter(function (o) { return !sent[o.id]; }); KV.set('queue', S.queue);
+    if (bad.length) refusedSay(bad);
+    qFresh(); S.queue = S.queue.filter(function (o) { return !sent[o.id]; }); KV.set('queue', S.queue);
     var sv = S.server || { rev: 0, entries: [], comments: [] };
     if (res.full) { sv.entries = res.entries; sv.comments = res.comments || []; }
     else {
@@ -117,12 +124,38 @@ function sync() {
     if ('reader' in res) S.reader = !!res.reader;
     if (res.backup) S.backup = res.backup;
     S.server = sv; saveServer(); changed(); S.lastSync = nowIso(); if (full) S.fullNext = false;
-    if (S.queue.length) setTimeout(sync, 200);
+    if (S.queue.some(qMine)) setTimeout(sync, 200); else sendOthers();
     bgRender();
-  }).catch(function () { S.syncing = false; S.online = false; bgRender(); });
+  }).catch(function (e) {
+    /* beta 1.37: no answer in time is a slow connection, not "no internet"; the next try comes sooner */
+    S.syncing = false; if (e && e.message === 'timeout') { S.slowNet = true; setTimeout(sync, 10000); } else S.online = false; bgRender();
+  });
+}
+/* the database refused some changes: said in words, and kept apart on the phone (eat-refused) so nothing is lost without a trace */
+function refusedSay(bad) {
+  var ids = {}; bad.forEach(function (b) { ids[b.id] = b.error; });
+  var keep = KV.get('refused', []).concat(S.queue.filter(function (o) { return ids[o.id]; }).map(function (o) { return { op: o, error: ids[o.id], at: nowIso() }; })).slice(-50); KV.set('refused', keep);
+  S.notice = plural(bad.length, 'change was', 'changes were') + ' not saved: the database refused ' + (bad.length === 1 ? 'it' : 'them') + ' (' + bad.map(function (b) { return b.error; }).join(', ') + '). Tell the office.';
+}
+/* beta 1.37: the changes of another access or another link, sent with their own access, without taking anything back */
+function sendOthers() {
+  if (S.othersBusy || !navigator.onLine) return Promise.resolve();
+  var rest = qFresh().filter(function (o) { return !qMine(o) && o.qcred && linkCfg(o.qdb); }); if (!rest.length) return Promise.resolve();
+  /* one database and one access at a time, with the newest PIN this phone has for that access */
+  var o0 = rest[0], cfg = linkCfg(o0.qdb), all = rest.filter(function (o) { return (o.qdb || '') === (o0.qdb || '') && o.mode === o0.mode; }), cred = all[all.length - 1].qcred, grp = all.slice(0, 40), sent = {};
+  grp.forEach(function (o) { sent[o.id] = 1; });
+  S.othersBusy = true;
+  return post({ action: 'sync', mode: o0.mode, cred: cred, since: 1e15, ops: grp }, window.SYNC_MS || 60000, cfg).then(function (res) {
+    S.othersBusy = false;
+    if (!res || !res.ok) return;   /* tried again at the next round (every 30 s, and when the internet comes back) */
+    var bad = (res.results || []).filter(function (r) { return !r.ok; }); if (bad.length) refusedSay(bad);
+    qFresh(); S.queue = S.queue.filter(function (o) { return !sent[o.id]; }); KV.set('queue', S.queue); changed(); bgRender();
+    setTimeout(sendOthers, 200);
+  }).catch(function () { S.othersBusy = false; });
 }
 function queue(op) {
-  op.id = op.id || uid(); op.mode = S.sess.mode;
+  qFresh();
+  op.id = op.id || uid(); op.mode = S.sess.mode; op.qcred = S.sess.cred; if (S.cfg) { op.qdb = linkCode(S.cfg); keepLink(S.cfg); }
   S.queue.push(op); KV.set('queue', S.queue); changed(); syncSoon();
 }
 /* the name of the person signed in: as it is in the list now (the overview may have corrected it) */
