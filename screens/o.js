@@ -233,7 +233,7 @@ function enter(scr) {
     var keepGrp = S.f && S.f.grp && centreGroups().indexOf(S.f.grp) >= 0 ? S.f.grp : '';
     var src = dr || (e ? e.data : { n: 0 });
     S.f = { n: src.n || 0, g: JSON.parse(JSON.stringify(src.g || {})), grp: keepGrp, hist: [], done: !!src.done, skip: !!src.skip, pf: JSON.parse(JSON.stringify(src.pf || {})), pk: S.f && S.f.pk ? S.f.pk : '', q: {} };
-    fixedMeals().forEach(function (fm) { var r = eatFixedDay(db, c, d, fm); S.f.q['fx_' + fm] = r ? r.n : ''; });
+    S.f.fxa = {}; fixedMeals().forEach(function (fm) { var r = eatFixedDay(db, c, d, fm), pn = planN(db, c, d, fm); var dp = eatGet(db, 'people', c, d, fm), said = !!(dp && !dp.data.skip && dp.data.done); S.f.q['fx_' + fm] = r && (said || pn != null) ? r.n : ''; if (said && pn != null) S.f.fxa[fm] = r.n === pn ? 'yes' : 'no'; });
     if (dr && !samePeople(e, pData())) { S.pPend = { d: d, m: m, data: pData(), k: draftKey() }; clearTimeout(S.pTimer); S.pTimer = setTimeout(peopleFlush, 1500); }
   }
   if (scr === 'menu') {
@@ -254,7 +254,7 @@ function enter(scr) {
     S.f.u = {}; rows.forEach(function (id) { var it = eatItem(db, id); if (!it || (it.unit === it.use && !EAT_ALT[id])) return; S.f.u[id] = scr === 'after' ? (bu[id] || 'use') : (e ? ((su && su[id]) || 'use') : 'unit'); });
     /* leftovers in portions: the size of one portion of each food; saved ones show again in portions */
     if (scr === 'before') { delete S.f.q.pc; S.f.q.pc = e && e.data.pc != null ? e.data.pc : null; S.f.pcw = e && e.data.pcw ? e.data.pcw : ''; Object.keys(S.f.q).forEach(function (k) { if (k.indexOf('pp_') === 0) delete S.f.q[k]; }); if (e && e.data.pp) for (var k10 in e.data.pp) S.f.q['pp_' + k10] = e.data.pp[k10]; }
-    if (scr === 'after') { S.f.when = e ? (e.data.when || 'lunch') : ''; S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
+    if (scr === 'after') { S.f.when = 'end'; S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
     if (false) {
       S.f.ps = {}; rows.forEach(function (id) {
         var size = e && e.data.ps && e.data.ps[id] > 0 ? e.data.ps[id] : eatPortionSize(db, c, d, id); if (!(size > 0)) return;
@@ -862,11 +862,12 @@ A.frac = function (el) {
   var inp = document.getElementById('q_' + k); if (inp) inp.value = nv;
   liveUpdate();
 };
-A.afterWhen = function (el) { S.f.when = el.getAttribute('data-w'); render(); };
+A.fxYes = function (el) { var m = el.getAttribute('data-m'), pn = planN(view(), S.sess.centre, S.date, m); if (pn == null) return; saveEntry('people', m, { n: pn, done: true }); S.f.fxa = S.f.fxa || {}; S.f.fxa[m] = 'yes'; S.f.q['fx_' + m] = pn; okSignal(); S.keepScroll = true; render(); };
+A.fxNo = function (el) { var m = el.getAttribute('data-m'); S.f.fxa = S.f.fxa || {}; S.f.fxa[m] = 'no'; S.keepScroll = true; render(); var i = document.getElementById('q_fx_' + m); if (i) try { i.focus({ preventScroll: true }); } catch (e) {} };
 A.fxSave = function (el) {
   var m = el.getAttribute('data-m'), n = eatNum(S.f.q['fx_' + m]);
-  if (n == null) { errSignal(); S.notice = 'Write how many people ate at ' + m.toLowerCase() + ', then press Save.'; render(); return; }
-  saveEntry('people', m, { n: Math.round(n), done: true }); S.f.q['fx_' + m] = Math.round(n); okSignal(); S.keepScroll = true; render();
+  if (n == null) { errSignal(); S.notice = 'Write the portions for ' + (m === 'Dinner' ? 'dinner' : m.toLowerCase()) + ', then press Save.'; render(); return; }
+  saveEntry('people', m, { n: Math.round(n), done: true }); S.f.q['fx_' + m] = Math.round(n); var pn = planN(view(), S.sess.centre, S.date, m); if (pn != null) { S.f.fxa = S.f.fxa || {}; S.f.fxa[m] = Math.round(n) === pn ? 'yes' : 'no'; } okSignal(); S.keepScroll = true; render();
 };
 A.fxClear = function (el) { var m = el.getAttribute('data-m'); saveEntry('people', m, { n: 0, skip: true }); var r = eatFixedDay(view(), S.sess.centre, S.date, m); S.f.q['fx_' + m] = r ? r.n : ''; S.keepScroll = true; render(); };
 A.step = function (el) {
@@ -912,11 +913,9 @@ A.saveAfter = function () {
   var pr = afterPr(), prf = afterPrf();
   if (pr == null || pr < 0) { S.notice = 'Write the portions remained (0 if nothing remained).'; render(); return; }
   var da = { pr: Math.round(pr) }; if (prf) da.prf = prf;
-  var din0 = dinnerPlanned(view(), S.sess.centre, S.date);
-  if (din0 != null && !S.f.when) { errSignal(); S.notice = 'Choose when you counted: after lunch, or at the end of the day after dinner.'; render(); return; }
-  if (din0 != null && S.f.when === 'end') da.when = 'end';
-  var gv = eatNum(S.f.q.gv), room = Math.round(pr) - (da.when ? 0 : Math.min(din0 || 0, Math.round(pr)));
-  if (gv != null && gv > room) { S.notice = 'The portions given away cannot be more than the ' + plural(room, 'portion', 'portions') + ' left' + (din0 != null ? ' after the dinner' : '') + '.'; render(); return; }
+  /* beta 1.43: the portions remained are always counted at the end of the day, after the last meal (the dinner included) */
+  da.when = 'end'; var gv = eatNum(S.f.q.gv), room = Math.round(pr);
+  if (gv != null && gv > room) { S.notice = 'The portions given away cannot be more than the ' + plural(room, 'portion', 'portions') + ' left.'; render(); return; }
   if (gv > 0) da.gv = Math.round(gv);
   saveEntry('dafter', '', da); saveDayNote(); setStepSkip('after', false); go('today');
 };
@@ -998,7 +997,7 @@ A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); }
 A.ovAll = function () { S.ovC = ''; go('overview'); };
 A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
 A.ovFold = function (el) {
-  var k = el.getAttribute('data-k'), st = el.getAttribute('data-p') ? (S.fo = S.fo || {}) : OVOPEN; st[k] = !st[k]; if (st === OVOPEN) KV.set('ovopen', OVOPEN); S.keepScroll = true; render();
+  var k = el.getAttribute('data-k'), st = (S.fo = S.fo || {}); st[k] = !st[k]; S.keepScroll = true; render();
   var b = document.querySelector('.ovfold__b[data-k="' + k + '"]'); if (b) try { b.focus({ preventScroll: true }); } catch (e) {}
 };
 A.ovFridge = function (el) { S.ovC = el.getAttribute('data-id'); S.week = el.getAttribute('data-w'); go('ovcentre'); };

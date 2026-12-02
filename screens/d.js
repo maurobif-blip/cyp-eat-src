@@ -46,16 +46,23 @@ SCREENS.people = function () {
    dinner, added to the 104"): each meal nobody counts has a box on the count. A number written here counts for this day in place of the
    menu of the week; the total of the day is under it */
 function planHas(db, c, d, m) { var pd = eatPlanDay(db, c, d); return !!(pd && pd.p && pd.p[m] != null); }
+function planN(db, c, d, m) { var pd = eatPlanDay(db, c, d); return pd && pd.p && pd.p[m] != null ? pd.p[m] : null; }
+/* beta 1.43 (Mauro, 2/12: "at Minsundu the dinner must be added to the count: ask if the dinner matches the plan; if there is no plan, ask
+   directly the portions planned for dinner"): with a menu of the week, Yes / No; No (or no menu) opens the number to write */
 function fixedCards(db, c) {
   var ms = fixedMeals(); if (!ms.length) return '';
   var counted = countMeals().map(function (m) { var p = m === S.meal ? { data: pData() } : eatGet(db, 'people', c, S.date, m); return [m, p && !p.data.skip ? eatPlates(p) : 0]; });
   return ms.map(function (m) {
-    var r = eatFixedDay(db, c, S.date, m), k = 'fx_' + m, nm = m === 'Dinner' ? 'Dinner (sapa)' : m, typed = eatNum(S.f.q[k]);
-    var src = r.from === 'day' ? tag('ok', 'Saved for ' + dayName(S.date) + ': ' + plural(r.n, 'portion', 'portions')) : (r.from === 'plan' ? 'Menu of the week: ' + plural(r.n, 'portion', 'portions') + '. Write another number if the staff gives one.' : 'No menu of the week for this day. Write the number the staff gives (usually ' + r.n + ').');
-    var all = counted.map(function (x) { return x[0] + ' ' + x[1]; }).concat([m.toLowerCase() + ' ' + (typed != null ? Math.round(typed) : r.n)]), tot = counted.reduce(function (s, x) { return s + x[1]; }, 0) + (typed != null ? Math.round(typed) : r.n);
-    return card(h3(esc(nm) + ': not counted') + '<p class="small">' + src + '</p>' + qRow(k, 'People at ' + m.toLowerCase(), 'portions', S.f.q[k], undefined, 1) +
-      '<p class="body-strong" data-fxtot>' + all.join(' + ') + ' = ' + plural(tot, 'portion', 'portions') + '</p>' +
-      '<div class="two">' + btn('Save ' + m.toLowerCase(), 'data-a="fxSave" data-m="' + m + '"', '', 'check') + (r.from === 'day' ? btn(planHas(db, c, S.date, m) ? 'Use the menu of the week' : 'Take it out', 'data-a="fxClear" data-m="' + m + '"') : '') + '</div>', 'data-fixed="' + m + '"');
+    var r = eatFixedDay(db, c, S.date, m), k = 'fx_' + m, nm = m === 'Dinner' ? 'Dinner (sapa)' : m, mw = m === 'Dinner' ? 'dinner' : m.toLowerCase(), pn = planN(db, c, S.date, m), ans = (S.f.fxa || {})[m] || '';
+    var open = pn == null || ans === 'no', typed = eatNum(S.f.q[k]), dp = eatGet(db, 'people', c, S.date, m), saved = !!(dp && !dp.data.skip && dp.data.done);
+    var n = open && typed != null ? Math.round(typed) : (ans === 'yes' || (!open && pn != null) ? pn : r.n);
+    var all = counted.map(function (x) { return x[0] + ' ' + x[1]; }).concat([mw + ' ' + n]), tot = counted.reduce(function (s, x) { return s + x[1]; }, 0) + n;
+    var body = pn != null
+      ? choice('Is the ' + mw + ' the same as the menu of the week (' + plural(pn, 'portion', 'portions') + ')?', [{ l: 'Yes', on: ans === 'yes', at: 'data-a="fxYes" data-m="' + m + '"' }, { l: 'No', on: ans === 'no', at: 'data-a="fxNo" data-m="' + m + '"' }], { name: 'fx' + m })
+      : '<p class="body-strong">No menu of the week for ' + dayName(S.date) + '.</p>';
+    if (open) body += qRow(k, (pn != null ? 'Portions for ' + mw + ' today' : 'How many portions are planned for ' + mw + '?'), 'portions', S.f.q[k], undefined, 1) + btn('Save ' + mw, 'data-a="fxSave" data-m="' + m + '"', '', 'check');
+    if (saved) body += '<p>' + tag('ok', 'Saved: ' + mw + ' ' + plural(r.n, 'portion', 'portions')) + '</p>';
+    return card(h3(esc(nm)) + body + '<p class="body-strong" data-fxtot>' + all.join(' + ') + ' = ' + plural(tot, 'portion', 'portions') + '</p>', 'data-fixed="' + m + '"');
   }).join('');
 }
 /* beta 1.11 (Letizia, 26/11: "they have not enough of one protein and they complete with another, ex: fish and eggs"): with two proteins or more

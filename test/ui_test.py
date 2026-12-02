@@ -15,6 +15,9 @@ def pin(p, digits, start=True):
     if start and p.locator('[data-a="ovStart"]').count(): p.locator('[data-a="ovStart"]').click(); p.wait_for_timeout(150)
 def sec(p, name): p.locator('[data-a="setSec"][data-s="%s"]' % name).click(); p.wait_for_timeout(150)
 def settings(p, name): p.locator('nav [data-to="settings"]').click(); p.wait_for_timeout(150); sec(p, name)
+def openAll(p):
+    # beta 1.43: every part closed under its title opens closed; open them all to read the page
+    while p.locator('.ovfold__b[aria-expanded="false"]').count(): p.locator('.ovfold__b[aria-expanded="false"]').first.click(); p.wait_for_timeout(60)
 def dayOpen(p):
     # beta 1.41: on a phone the numbers of the day (Daily) are closed under their title
     if p.locator('.ovfold__b[data-k="day"][aria-expanded="false"]').count(): p.locator('.ovfold__b[data-k="day"]').click(); p.wait_for_timeout(150)
@@ -324,13 +327,15 @@ with sync_playwright() as pw:
     tapt(p, 'Undo the last one'); p.wait_for_timeout(2200); assert 'Counting: 124 portions · saved' in body(p)
     tapt(p, 'Finish lunch'); p.wait_for_timeout(900); assert 'Now the leftovers.' in body(p); p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); assert 'Finished: 124 portions' in body(p)
     # beta 1.41 (Mauro, 2/12: no menu of the week, the staff said 56 at dinner): a box for the people of the meal nobody counts, added to the lunch
-    fx = p.locator('[data-fixed="Dinner"]'); t = fx.inner_text(); assert 'Menu of the week: 60 portions' in t and 'Lunch 124 + dinner 60 = 184 portions' in t and p.input_value('#q_fx_Dinner') == '60', t
+    # beta 1.43 (Mauro, 2/12): "is the dinner the same as the plan?"; No opens the number
+    fx = p.locator('[data-fixed="Dinner"]'); t = fx.inner_text(); assert 'Is the dinner the same as the menu of the week (60 portions)?' in t and 'Lunch 124 + dinner 60 = 184 portions' in t and p.locator('#q_fx_Dinner').count() == 0, t
+    fx.locator('[data-a="fxNo"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_fx_Dinner') == '60' and p.locator('[data-a="fxNo"]').is_checked()
     p.fill('#q_fx_Dinner', '56'); p.wait_for_timeout(150); assert 'Lunch 124 + dinner 56 = 180 portions' in fx.inner_text(), fx.inner_text()
     fx.locator('[data-a="fxSave"]').click(); p.wait_for_timeout(1500)
     dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'people' and e['meal'] == 'Dinner' and not e.get('del')]; assert len(dn) == 1 and dn[0]['data'] == {'n': 56, 'done': True}, dn
-    assert 'Saved for Thu 19 Nov: 56 portions' in fx.inner_text() and p.evaluate("eatDayUse(view(), 'MIN', S.date).dinner") == 56 and p.input_value('#q_fx_Dinner') == '56'
-    fx.locator('[data-a="fxClear"]', has_text='Use the menu of the week').click(); p.wait_for_timeout(1500)
-    assert p.evaluate("eatDayUse(view(), 'MIN', S.date).dinner") == 60 and p.input_value('#q_fx_Dinner') == '60' and 'Menu of the week: 60 portions' in fx.inner_text()
+    assert 'Saved: dinner 56 portions' in fx.inner_text() and p.evaluate("eatDayUse(view(), 'MIN', S.date).dinner") == 56 and p.input_value('#q_fx_Dinner') == '56'
+    fx.locator('[data-a="fxYes"]').click(); p.wait_for_timeout(1500)
+    assert p.evaluate("eatDayUse(view(), 'MIN', S.date).dinner") == 60 and p.locator('#q_fx_Dinner').count() == 0 and 'Saved: dinner 60 portions' in fx.inner_text() and p.locator('[data-a="fxYes"]').is_checked()
     # the day is chosen in a calendar, not after today
     p.locator('[data-a="dayAsk"]').click(); p.wait_for_timeout(150)
     assert 'Which day are you counting?' in body(p) and p.locator('.cal label:has([data-d="2026-11-19"]) .sd.done').count() == 1  # lunch is finished: dinner is not counted
@@ -419,7 +424,7 @@ with sync_playwright() as pw:
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(100)
     assert 'Leftovers' in body(p)
     # beta 1.7 (Daniela, 26/11): only the portions remained; at Minsundu they feed the dinner of the menu of the week first
-    dayOpen(p); t = body(p); assert 'Portions remained (portions)' in t and 'After lunch' in t and 'After dinner (sapa)' in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
+    dayOpen(p); t = body(p); assert 'Portions remained after dinner (portions)' in t and 'After lunch' not in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
     assert 'Write the portions remained' in p.inner_text('#bal')
     # beta 1.33: Save at the bottom with a number missing: the red message comes into view (it stayed at the top, out of sight)
     p.evaluate("window.scrollTo(0, document.body.scrollHeight)"); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
@@ -428,11 +433,10 @@ with sync_playwright() as pw:
     tapt(p, 'Save'); p.wait_for_timeout(200); assert p.evaluate("window.scrollY") == 0   # the same message again, again in view
     p.locator('[data-a="hideNotice"]').click(); p.wait_for_timeout(100)
     # beta 1.42 (Mauro, 2/12): with a dinner, first say when the portions were counted
-    p.fill('#q_pr', '50'); tapt(p, 'Save'); p.wait_for_timeout(200); assert 'Choose when you counted: after lunch, or at the end of the day after dinner.' in body(p)
-    p.locator('[data-a="hideNotice"]').click(); p.locator('[data-a="afterWhen"][data-w="lunch"]').click(); p.wait_for_timeout(150); assert 'Portions remained after lunch (portions)' in body(p)
-    p.fill('#q_pr', '50'); p.wait_for_timeout(150); t = p.inner_text('#din'); assert 'Only 50 portions remained for a dinner of 60: 10 missing.' in t, t
-    p.fill('#q_pr', '69'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '70'
-    t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
+    # beta 1.43 (Mauro, 2/12): the portions remained are counted at the end of the day, after the dinner
+    assert 'Portions remained after dinner (portions)' in body(p) and 'at the end of the day, after dinner (sapa)' in body(p)
+    p.fill('#q_pr', '9'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '10'
+    t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER DINNER 10' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t and 'missing' not in t, t
     b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left = 204 portions.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
     assert p.evaluate("(() => { const a = document.getElementById('q_pr').getBoundingClientRect().top, b = document.getElementById('dn').getBoundingClientRect().top, c = document.getElementById('bal').getBoundingClientRect().top; return a < b && b < c; })()")   # beta 1.39: under the portions remained
@@ -444,10 +448,7 @@ with sync_playwright() as pw:
     p.locator('.ovfold__b[data-k="day"]').click(); p.wait_for_timeout(150); assert 'Not enough food for 144 people, nothing remained' in p.inner_text('[data-day]')
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#dn') == 'Not enough food for 144 people, nothing remained'
     # beta 1.42: the leftovers saved after lunch open with "After lunch"; after dinner, all the portions remained are left and the dinner is eaten whole
-    assert p.locator('[data-a="afterWhen"][data-w="lunch"]').is_checked() and not p.locator('[data-a="afterWhen"][data-w="end"]').is_checked()
-    p.locator('[data-a="afterWhen"][data-w="end"]').click(); p.wait_for_timeout(150); t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER DINNER 70' in t and 'LEFT FOR ANOTHER DAY 70' in t, t
-    assert 'Portions remained after dinner (portions)' in body(p) and '+ 70 portions left = 264 portions' in p.inner_text('#bal'), p.inner_text('#bal')
-    p.locator('[data-a="afterWhen"][data-w="lunch"]').click(); p.wait_for_timeout(150)
+    assert '175 cooked − 194 eaten − 10 left = -29: 29 more portions than cooked' in p.inner_text('#bal'), p.inner_text('#bal')   # beta 1.42: the sum written out
     # beta 1.33: a comment changed and left without Save is kept
     p.fill('#dn', 'Not enough food for 144 people, nothing remained. Gas finished'); p.locator('main .bk').click(); p.wait_for_timeout(300)
     for _ in range(20):
@@ -458,12 +459,12 @@ with sync_playwright() as pw:
     # beta 1.34 (Michelle, Luigi 1/12): portions remained given away count as eaten; not more than what is left after the dinner
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
     p.fill('#q_gv', '11'); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
-    assert 'The portions given away cannot be more than the 10 portions left after the dinner.' in body(p), body(p)[:600]
+    assert 'The portions given away cannot be more than the 10 portions left.' in body(p), body(p)[:600]
     p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'LEFT FOR ANOTHER DAY 6' in p.inner_text('#din').replace('\n', ' ').upper(), p.inner_text('#din')
     assert '4 given away' in p.inner_text('#bal') and '6 portions left' in p.inner_text('#bal'), p.inner_text('#bal')
     tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
-    assert af.get('gv') == 4 and af['pr'] == 70, af
+    assert af.get('gv') == 4 and af['pr'] == 10 and af['when'] == 'end', af
     dayOpen(p)
     dayOpen(p); t = body(p); assert 'Given away (children, guard…)' in t and '4 portions' in t, t[:1500]
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4'
@@ -473,7 +474,7 @@ with sync_playwright() as pw:
     dayOpen(p); t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
-    assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}}, af
+    assert af == {'pr': 10, 'q': {}, 'nc': {}, 'u': {}, 'when': 'end'}, af
     # beta 1.12 (Letizia, 26/11: "the option to encode each meal quantity in portions: ex: 10 nshima, 6 fish, 30 pork"): the portions remained of each food
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_pf_fsh').count() == 0 and 'The foods did not remain the same' in body(p)
     left0 = p.inner_text('#bal')
@@ -484,15 +485,15 @@ with sync_playwright() as pw:
     tapt(p, 'Save'); p.wait_for_timeout(500); dayOpen(p); t = body(p); assert 'fish 160' in t, t[:1500]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
-    assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}, 'prf': {'fsh': 160}}, af
+    assert af == {'pr': 10, 'q': {}, 'nc': {}, 'u': {}, 'prf': {'fsh': 160}, 'when': 'end'}, af
     # opened again: the detail is there; taken off, the day is as before
-    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pf_fsh') == '160' and p.input_value('#q_pr') == '70'
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pf_fsh') == '160' and p.input_value('#q_pr') == '10'
     p.locator('[data-a="byFood"]').click(); p.wait_for_timeout(150); assert p.locator('#q_pf_fsh').count() == 0 and p.inner_text('#bal') == left0
     tapt(p, 'Save'); p.wait_for_timeout(500)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
-    assert af == {'pr': 70, 'q': {}, 'nc': {}, 'u': {}}, af
-    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pr') == '70'; p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(100)
+    assert af == {'pr': 10, 'q': {}, 'nc': {}, 'u': {}, 'when': 'end'}, af
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pr') == '10'; p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(100)
     # beta 1.21 (Mauro, 1/12): the kitchen staff are tapped like everyone: no choice, no count apart
     p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(150); dayOpen(p); t = body(p); assert 'Kitchen staff' not in t and p.locator('#stn').count() == 0 and p.locator('[data-g="#staff"]').count() == 0, t[:1500]
     # beta 1.11 (Letizia): two proteins on the menu (fish, chicken): the protein of the portions counted now
@@ -579,7 +580,7 @@ with sync_playwright() as pw:
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     types = sorted(set(e['type'] for e in db['entries'] if not e.get('del')))
     assert types == ['dafter', 'dbefore', 'dmenu', 'dnote', 'dskip', 'endweek', 'note', 'people', 'plan', 'staff'], types
-    assert not any(e['type'] == 'people' and e['meal'] != 'Lunch' and not (e['meal'] == 'Dinner' and e['data'].get('skip')) for e in db['entries'] if not e.get('del'))
+    assert not any(e['type'] == 'people' and e['meal'] != 'Lunch' and not (e['meal'] == 'Dinner' and e['data'] == {'n': 60, 'done': True}) for e in db['entries'] if not e.get('del'))
     assert db['comments'][0]['byName'] == 'Anna Test' and db['comments'][0]['screen'] == 'people · Lunch', db['comments'][0]
     # ---- overview
     signout(p)
@@ -588,14 +589,14 @@ with sync_playwright() as pw:
     dayOpen(p); t = body(p); assert 'Canteens this week' in t and 'To check' in t and 'Food this week' in t and 'Last four weeks' in t and p.locator('[data-a="ovStart"]').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:900]
     assert p.locator('.ovtiles a.ovlink[data-to="deliveries"]').count() >= 1 and p.locator('a.ovc').count() == 4 and p.locator('a.ovc.cyp-c-minsundu .dg').count() == 7, p.locator('a.ovc').count()
     mn = p.text_content('a.ovc.cyp-c-minsundu'); assert 'Minsundu' in mn and 'To check' in mn and 'Days complete' not in mn and 'Not accounted-35' in mn, mn
-    # beta 1.40 (Mauro, 2/12: "too much in just one screen... a drop down, except the canteens this week, on top"): the canteens first, the rest closed until its title is pressed; what is open stays open
+    # beta 1.40 (Mauro, 2/12: "too much in just one screen... a drop down, except the canteens this week, on top"): the canteens first, the rest closed until its title is pressed
     dayOpen(p); t = body(p); assert t.find('Canteens this week') < t.find('Fridge count') < t.find('What the counts say'), t[:600]
     assert p.locator('.ovfold').count() >= 5 and p.locator('.ovfold__body').count() == 0 and p.locator('.ovfold__b[aria-expanded="true"]').count() == 0, p.locator('.ovfold__body').count()
     assert 'Mealie meal a portion' not in t and p.locator('[data-fold="check"] .cyp-tag').count() == 1, t[t.find('To check'):][:200]
     p.locator('.ovfold__b[data-k="usage"]').click(); p.wait_for_timeout(200)
     assert p.locator('.ovfold__b[data-k="usage"]').get_attribute('aria-expanded') == 'true' and 'Mealie meal a portion' in body(p) and p.evaluate("document.activeElement.getAttribute('data-k')") == 'usage'
     p.locator('.ovfold__b[data-k="fridge"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.wait_for_timeout(200)
-    p.evaluate("render()"); assert p.locator(".ovfold__body").count() == 2 and p.evaluate("JSON.parse(localStorage.getItem('eat-ovopen')).fridge") is True and p.locator("[data-fold=\"weeks\"] .ovfold__body").count() == 0
+    p.evaluate("render()"); assert p.locator(".ovfold__body").count() == 2 and p.locator("[data-fold=\"weeks\"] .ovfold__body").count() == 0   # beta 1.43: open while on the page, closed when the page opens again
     p.locator(".ovfold__b[data-k=\"check\"]").click(); p.locator(".ovfold__b[data-k=\"gaps\"]").click(); p.wait_for_timeout(200); dayOpen(p); t = body(p)
     assert p.locator('a.ovc.cyp-c-minsundu .dg--done').count() == 1 and p.locator('a.ovc.cyp-c-minsundu .dg--future').count() == 3, p.evaluate("[...document.querySelectorAll('a.ovc.cyp-c-minsundu .dg')].map(x => x.className).join(' ')")
     assert 'days not complete' in t and 'fridge' in t and 'Holy Family' not in p.text_content('a.ovc.cyp-c-luigi'), t[:2000]
@@ -639,16 +640,17 @@ with sync_playwright() as pw:
     ck = p.inner_text('[data-check="MIN"]'); print('CHECK MIN:', ck.replace('\n', ' | '))
     assert 'from the count of Sun 15 Nov' in ck and 'Start 4 + delivered 48 − cooked 21.91 = expected 30.09 · counted 24' in ck and '6.09 chickens short' in ck and '12 kg more' in ck and 'Daily food counted on 1 of 4 days' in ck and 'shows as short' in ck and p.locator('[data-check="MIN"] .cyp-tag--danger').count() == 0, ck
     p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'overview'
-    dayOpen(p); t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[t.find('Canteens this week'):][:1500]
+    p.locator('.ovfold__b[data-k="usage"]').click(); p.wait_for_timeout(150); dayOpen(p); t = body(p); assert 'What the counts say' in t and 'Mealie meal a portion' in t, t[t.find('Canteens this week'):][:1500]
     # beta 1.23 (review 1/12): the tile counts only the days that are over or complete: never more counted days than open days
     # beta 1.39 (Mauro, 2/12): the boxes open their page; the fridge of this week and the week before, canteen by canteen
-    fc = p.inner_text('main').split('Fridge count')[1][:600]; assert 'Minsundu' in fc and 'Luigi' in fc and 'THIS WEEK' in fc.upper(), fc
+    p.locator('.ovfold__b[data-k="fridge"]').click(); p.wait_for_timeout(150); fc = p.inner_text('main').split('Fridge count')[1][:600]; assert 'Minsundu' in fc and 'Luigi' in fc and 'THIS WEEK' in fc.upper(), fc
     p.locator('.ovtiles a.ovlink[data-to="deliveries"]').first.click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'deliveries'; p.locator('main .bk').click(); p.wait_for_timeout(300)
-    p.locator('[data-a="ovFridge"][data-id="MIN"]').click(); p.wait_for_timeout(300); assert p.evaluate("[S.scr, S.ovC]") == ['ovcentre', 'MIN'] and p.locator('[data-check="MIN"]').count() == 1
+    p.locator('.ovfold__b[data-k="fridge"]').click(); p.wait_for_timeout(150); p.locator('[data-a="ovFridge"][data-id="MIN"]').click(); p.wait_for_timeout(300); assert p.evaluate("[S.scr, S.ovC]") == ['ovcentre', 'MIN'] and p.locator('[data-check="MIN"]').count() == 1
     p.locator('main .bk').click(); p.wait_for_timeout(300); assert p.evaluate("S.scr") == 'overview'
     assert p.evaluate("JSON.stringify(doneDays({ days: [{ date: '2026-11-18', st: 'part', eaten: 90, plan: 100 }, { date: '2026-11-19', st: 'today', eaten: 50, plan: 120 }] }, '2026-11-19'))") == '{"open":1,"days":1,"eaten":90,"plan":100,"eatenPl":90}'
     assert p.evaluate("doneDays({ days: [{ date: '2026-11-19', st: 'done', eaten: 50, plan: 120 }] }, '2026-11-19').days") == 1
     assert 'The 4 weeks up to Thu 19 Nov (a day counts once it is over or complete)' in t, t[t.find('What the counts say'):][:900]
+    openAll(p); t = body(p)
     mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and '1 food short' in p.inner_text('main').split('Fridge count')[1][:400], t[:3000]
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
@@ -665,7 +667,7 @@ with sync_playwright() as pw:
     assert {ck['Protein 1'], ck['Protein 2']} == {'Fish', 'Chicken'}, ck
     pd = [dict(zip([c.value for c in wb['Portions a day'][1]], r)) for r in wb['Portions a day'].iter_rows(min_row=2, values_only=True)]
     assert 'Portions remained of each food' in pd[0], pd[0]   # beta 1.12: a last column, empty when the foods remained the same
-    m19 = [r for r in pd if r['Date'] == '2026-11-19' and r['Centre'] == 'Minsundu'][0]; assert m19['Portions counted'] == 124 and m19['Kitchen staff'] == 6 and m19['Portions cooked'] == 175 and m19['Portions remained'] == 70, m19
+    m19 = [r for r in pd if r['Date'] == '2026-11-19' and r['Centre'] == 'Minsundu'][0]; assert m19['Portions counted'] == 124 and m19['Kitchen staff'] == 6 and m19['Portions cooked'] == 175 and m19['Portions remained'] == 10 and m19['Left for another day'] == 10, m19
     tapt(p, 'Open the delivery notes'); p.wait_for_timeout(100)
     dayOpen(p); t = body(p); assert 'Chicken 24 chickens · and 2 chickens for Chinika House' in t and 'Chicken 2 chickens · part of the note for Nkwazi Centre' in t, t[:2500]
     shot(p, '10b_notes_parts')

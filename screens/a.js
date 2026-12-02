@@ -12,7 +12,9 @@ function banner(tone, html, role, end) { return '<div class="cyp-banner' + (tone
    otherwise (the overview) what is open is kept on this phone */
 var OVOPEN = KV.get('ovopen', {});
 function fold(k, t, note, body, page) {
-  var open = page ? !!(S.fo || {})[k] : !!OVOPEN[k];
+  /* beta 1.43 (Mauro, 2/12: "the dropdowns are already open by default"): every part opens closed, on a phone and on a computer, and stays open
+     only while the person is on the page */
+  var open = !!(S.fo || {})[k]; page = true;
   return '<section class="ovfold' + (open ? ' is-open' : '') + '" data-fold="' + k + '"><h2 class="heading-3 ovfold__h"><button type="button" class="ovfold__b" data-a="ovFold" data-k="' + k + '"' + (page ? ' data-p="1"' : '') + ' aria-expanded="' + open + '"' + (open ? ' aria-controls="fold-' + k + '"' : '') + '>' +
     '<span class="ovfold__t">' + t + '</span>' + (note ? '<span class="ovfold__n">' + note + '</span>' : '') + '<svg class="cyp-icon ovfold__ic" viewBox="0 0 24 24" aria-hidden="true">' + IC.next + '</svg></button></h2>' +
     (open ? '<div class="ovfold__body" id="fold-' + k + '">' + body + '</div>' : '') + '</section>';
@@ -20,7 +22,7 @@ function fold(k, t, note, body, page) {
 /* the explanations of a form, closed under "How to fill this page": the first line of the page is the first number to write */
 function helpFold(html, t) { return !html ? '' : (WIDE.matches ? html : fold('help', ic('info') + (t || 'How to fill this page'), '', html, true)); }
 /* on a phone a part closed under its title; on a computer (900 px and more) the title and the part, as before */
-function phoneFold(k, t, note, body) { return WIDE.matches ? h2(t) + body : fold(k, t, note, body, true); }
+function phoneFold(k, t, note, body) { return fold(k, t, note, body, true); }
 function title(t) { return '<h1 class="heading-2">' + t + '</h1>'; }
 function h2(t) { return '<h2 class="heading-3">' + t + '</h2>'; }
 function h3(t) { return '<h3 class="heading-3">' + t + '</h3>'; }

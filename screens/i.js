@@ -13,17 +13,15 @@ SCREENS.after = function () {
   var din = dinnerPlanned(db, c, S.date);
   /* beta 1.7 (Daniela, 26/11): no quantities of food here, only the portions remained. The weekly count of the cold room stays in Weekly */
   return backLink() + title('Leftovers') + dayTitle() + skipNote('after') +
-    /* beta 1.42 (Mauro, 2/12: 6 remained after the dinner were read as remained after lunch, so 50 dinner portions went missing): with a dinner,
-       the person says first when the portions were counted */
-    (din != null ? choice('When do you count the portions remained?', [{ l: 'After lunch', on: S.f.when === 'lunch', at: 'data-a="afterWhen" data-w="lunch"' }, { l: 'After dinner (sapa)', on: S.f.when === 'end', at: 'data-a="afterWhen" data-w="end"' }], { name: 'when' }) +
-        small(S.f.when === 'lunch' ? 'After lunch: the dinner food is still in the pot. Count it with the rest.' : (S.f.when === 'end' ? 'After dinner: count only what remained at the end of the day.' : 'Choose one.'))
-      : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
-    card(qRow('pr', din == null ? 'Portions remained' : (S.f.when === 'end' ? 'Portions remained after dinner' : (S.f.when === 'lunch' ? 'Portions remained after lunch' : 'Portions remained')), 'portions', S.f.q.pr, undefined, 1)) +
+    /* beta 1.43 (Mauro, 2/12: "keep it simple: at Minsundu the dinner is added to the count"): the portions remained are counted at the end of
+       the day, after the dinner (sapa) */
+    '<p>Count the portions remained <strong>at the end of the day</strong>' + (din != null ? ', <strong>after dinner (sapa)</strong>' : ', after the last meal') + ': the food cooked and not served.</p>' +
+    card(qRow('pr', din == null ? 'Portions remained' : 'Portions remained after dinner', 'portions', S.f.q.pr, undefined, 1)) +
     /* beta 1.39 (Giovanni, Nkwazi 2/12: "not counted, just referred by the staff"; Mauro: no question, a space for comments): the comment of
        the day right under the portions remained */
     dayNoteCard() + byFoodCard(db, b) +
     /* beta 1.34 (Michelle, Luigi 1/12): the portions remained given to eat today are not wasted */
-    card(qRow('gv', din != null && S.f.when !== 'end' ? 'Of the portions left after the dinner, given away today' : 'Of these, given away today', 'portions', S.f.q.gv, undefined, 1) +
+    card(qRow('gv', 'Of these, given away today', 'portions', S.f.q.gv, undefined, 1) +
       small('Given to eat today, for example to the children or the guard of the night. They count as eaten, not as left.')) +
     (din != null ? '<div id="din">' + dinnerSplit(din, eatNum(S.f.q.pr), eatNum(S.f.q.gv), S.f.when, dinWhere(db, c, S.date)) + '</div>' : '') +
     '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' +
