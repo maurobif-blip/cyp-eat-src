@@ -244,7 +244,7 @@ function enter(scr) {
     S.f.u = {}; rows.forEach(function (id) { var it = eatItem(db, id); if (!it || (it.unit === it.use && !EAT_ALT[id])) return; S.f.u[id] = scr === 'after' ? (bu[id] || 'use') : (e ? ((su && su[id]) || 'use') : 'unit'); });
     /* leftovers in portions: the size of one portion of each food; saved ones show again in portions */
     if (scr === 'before') { delete S.f.q.pc; S.f.q.pc = e && e.data.pc != null ? e.data.pc : null; S.f.pcw = e && e.data.pcw ? e.data.pcw : ''; Object.keys(S.f.q).forEach(function (k) { if (k.indexOf('pp_') === 0) delete S.f.q[k]; }); if (e && e.data.pp) for (var k10 in e.data.pp) S.f.q['pp_' + k10] = e.data.pp[k10]; }
-    if (scr === 'after') { S.f.est = !!(e && e.data.est); S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
+    if (scr === 'after') { S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
     if (false) {
       S.f.ps = {}; rows.forEach(function (id) {
         var size = e && e.data.ps && e.data.ps[id] > 0 ? e.data.ps[id] : eatPortionSize(db, c, d, id); if (!(size > 0)) return;
@@ -897,7 +897,6 @@ A.saveAfter = function () {
   var gv = eatNum(S.f.q.gv), din0 = dinnerPlanned(view(), S.sess.centre, S.date), room = Math.round(pr) - Math.min(din0 || 0, Math.round(pr));
   if (gv != null && gv > room) { S.notice = 'The portions given away cannot be more than the ' + plural(room, 'portion', 'portions') + ' left' + (din0 != null ? ' after the dinner' : '') + '.'; render(); return; }
   if (gv > 0) da.gv = Math.round(gv);
-  if (S.f.est) da.est = true;
   saveEntry('dafter', '', da); saveDayNote(); setStepSkip('after', false); go('today');
 };
 function queueNote(centre, date, data) { queue({ kind: 'entry', e: { type: 'note', centre: centre, date: date, meal: '', data: data, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); }
@@ -978,7 +977,6 @@ A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); }
 A.ovAll = function () { S.ovC = ''; go('overview'); };
 A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
 A.ovFridge = function (el) { S.ovC = el.getAttribute('data-id'); S.week = el.getAttribute('data-w'); go('ovcentre'); };
-A.estSet = function (el) { S.f.est = el.getAttribute('data-v') === '1'; S.keepScroll = true; render(); };
 A.ovDayStep = function (el) { S.ovD = eatAddDays(S.ovD, Number(el.getAttribute('data-d'))); render(); window.scrollTo(0, 0); };
 A.role = function (el) { S.f.role = el.getAttribute('data-r'); S.keepScroll = true; render(); };
 A.nameAdd = function () {

@@ -414,6 +414,7 @@ with sync_playwright() as pw:
     t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER LUNCH 70' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t, t
     b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '204 portions cooked: 194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
+    assert p.evaluate("(() => { const a = document.getElementById('q_pr').getBoundingClientRect().top, b = document.getElementById('dn').getBoundingClientRect().top, c = document.getElementById('bal').getBoundingClientRect().top; return a < b && b < c; })()")   # beta 1.39: under the portions remained
     assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == '' and p.inner_text('label[for="dn"]') == 'Anything unusual today? Why?'   # beta 1.35 (Daniela, 2/12)
     p.fill('#dn', 'Not enough food for 144 people,\nnothing remained')
     shot(p, '07_after'); tapt(p, 'Save'); p.wait_for_timeout(500)
@@ -432,18 +433,16 @@ with sync_playwright() as pw:
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
     p.fill('#q_gv', '11'); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
     assert 'The portions given away cannot be more than the 10 portions left after the dinner.' in body(p), body(p)[:600]
-    p.locator('[data-a="estSet"][data-v="1"]').click(); p.wait_for_timeout(100)   # beta 1.39 (Giovanni, 2/12): leftovers told by the staff
     p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'LEFT FOR ANOTHER DAY 6' in p.inner_text('#din').replace('\n', ' ').upper(), p.inner_text('#din')
     assert '4 given away' in p.inner_text('#bal') and '6 portions left' in p.inner_text('#bal'), p.inner_text('#bal')
     tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
-    assert af.get('gv') == 4 and af['pr'] == 70 and af.get('est') is True, af
-    assert 'TOLD BY THE STAFF, NOT COUNTED' in body(p).upper()
+    assert af.get('gv') == 4 and af['pr'] == 70, af
     t = body(p); assert 'Given away (children, guard…)' in t and '4 portions' in t, t[:1500]
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4'
-    p.fill('#q_gv', ''); p.locator('[data-a="estSet"][data-v="0"]').click(); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(600)
+    p.fill('#q_gv', ''); tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
-    assert 'gv' not in af and 'est' not in af, af
+    assert 'gv' not in af, af
     t = body(p); assert '147 g a portion' in t and 'To write in People' not in t and 'Portions remained' in t and 'Left for another day' in t and '10 portions' in t, t[:900]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']

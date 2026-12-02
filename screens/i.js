@@ -15,20 +15,21 @@ SCREENS.after = function () {
   return backLink() + title('Leftovers') + dayTitle() + skipNote('after') +
     (din != null ? '<p>Count the portions remained <strong>after lunch</strong>. The dinner (sapa) eats the portions of the menu of the week; what is beyond is left for another day.</p>'
       : '<p>Count the portions remained <strong>after the last meal</strong>: the food cooked and not served.</p>') +
-    card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1) +
-      /* beta 1.39 (Giovanni, Nkwazi 2/12): counted, or only told by the staff */
-      choice('How do you know?', [{ l: 'I counted them', on: !S.f.est, at: 'data-a="estSet" data-v="0"' }, { l: 'The staff told me (not counted)', on: !!S.f.est, at: 'data-a="estSet" data-v="1"' }], { name: 'est' })) + byFoodCard(db, b) +
+    card(qRow('pr', 'Portions remained', 'portions', S.f.q.pr, undefined, 1)) +
+    /* beta 1.39 (Giovanni, Nkwazi 2/12: "not counted, just referred by the staff"; Mauro: no question, a space for comments): the comment of
+       the day right under the portions remained */
+    dayNoteCard() + byFoodCard(db, b) +
     /* beta 1.34 (Michelle, Luigi 1/12): the portions remained given to eat today are not wasted */
     card(qRow('gv', din != null ? 'Of the portions left after the dinner, given away today' : 'Of these, given away today', 'portions', S.f.q.gv, undefined, 1) +
       small('Given to eat today, for example to the children or the guard of the night. They count as eaten, not as left.')) +
     (din != null ? '<div id="din">' + dinnerSplit(din, eatNum(S.f.q.pr), eatNum(S.f.q.gv)) + '</div>' : '') +
-    '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' + dayNoteCard() +
+    '<div class="cyp-card" id="bal">' + balanceHtml() + '</div>' +
     btn('Save', 'data-a="saveAfter"', 'primary block') + skipBtn('after');
 };
 /* beta 1.32 (Mauro, 2/12: "a comment section in the leftovers, so they comment anything unusual at the end of the day, for example
    Nkwazi didn't have enough to feed 144 people and had no leftovers"): one comment for the day of the centre, saved with the leftovers */
 function dayNoteCard() {
-  return card(field('Anything unusual today? Why?', 'dn', '<textarea id="dn" class="cyp-input" data-f="dn" maxlength="600" rows="3" placeholder="For example: the food was not enough for everyone, nothing remained…">' + esc(S.f.dn || '') + '</textarea>') +
+  return card(field('Anything unusual today? Why?', 'dn', '<textarea id="dn" class="cyp-input" data-f="dn" maxlength="600" rows="3" placeholder="For example: not counted, the staff told me; the food was not enough for everyone…">' + esc(S.f.dn || '') + '</textarea>') +
     small('The office reads it with the numbers of the day.'));
 }
 function dayNoteText(db, c, d) { var n = eatGet(db, 'dnote', c, d, ''); return n && n.data && n.data.t ? n.data.t : ''; }
