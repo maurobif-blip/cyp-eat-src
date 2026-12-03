@@ -254,7 +254,7 @@ function enter(scr) {
     S.f.u = {}; rows.forEach(function (id) { var it = eatItem(db, id); if (!it || (it.unit === it.use && !EAT_ALT[id])) return; S.f.u[id] = scr === 'after' ? (bu[id] || 'use') : (e ? ((su && su[id]) || 'use') : 'unit'); });
     /* leftovers in portions: the size of one portion of each food; saved ones show again in portions */
     if (scr === 'before') { delete S.f.q.pc; S.f.q.pc = e && e.data.pc != null ? e.data.pc : null; S.f.pcw = e && e.data.pcw ? e.data.pcw : ''; Object.keys(S.f.q).forEach(function (k) { if (k.indexOf('pp_') === 0) delete S.f.q[k]; }); if (e && e.data.pp) for (var k10 in e.data.pp) S.f.q['pp_' + k10] = e.data.pp[k10]; }
-    if (scr === 'after') { S.f.when = 'end'; S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; }
+    if (scr === 'after') { S.f.when = 'end'; S.f.dn = dayNoteText(db, c, d); S.f.q = { pr: e && e.data.pr != null ? e.data.pr : null, gv: e && e.data.gv ? e.data.gv : null }; S.f.nc = {}; S.f.byFood = !!(e && e.data.prf); if (e && e.data.prf) for (var fk in e.data.prf) S.f.q['pf_' + fk] = e.data.prf[fk]; if (e && e.data.gv) S.fo.gv = true; }
     if (false) {
       S.f.ps = {}; rows.forEach(function (id) {
         var size = e && e.data.ps && e.data.ps[id] > 0 ? e.data.ps[id] : eatPortionSize(db, c, d, id); if (!(size > 0)) return;
@@ -883,7 +883,7 @@ function liveUpdate() {
   var pcm = document.getElementById('pcm'); if (pcm && S.scr === 'before') { var hadW = document.activeElement && document.activeElement.id === 'pcw'; pcm.innerHTML = cookedMatch(view()); if (hadW) { var w9 = document.getElementById('pcw'); if (w9) w9.focus(); } }
   if (S.scr === 'endweek' || S.scr === 'startweek') view().items.forEach(function (it) { var cv = document.getElementById('cv_' + it.id); if (cv) cv.innerHTML = countConvLine(it); });
   var bal = document.getElementById('bal'); if (bal && S.scr === 'after') { bal.innerHTML = balanceHtml(); var prn = eatNum(S.f.q.pr), pfs = document.querySelectorAll('[data-q^="pf_"]'); for (var pi = 0; pi < pfs.length; pi++) pfs[pi].placeholder = prn == null ? 0 : Math.round(prn); }
-  var dn = document.getElementById('din'); if (dn && S.scr === 'after') { var dv = dinnerPlanned(view(), S.sess.centre, S.date); if (dv != null) dn.innerHTML = dinnerSplit(dv, eatNum(S.f.q.pr), eatNum(S.f.q.gv), S.f.when, dinWhere(view(), S.sess.centre, S.date)); }
+  var dn = document.getElementById('din'); if (dn && S.scr === 'after') dn.innerHTML = dayNumbers();
   if (S.scr === 'endweek' || S.scr === 'startweek') { var st = eatStock(view(), S.sess.centre, S.f.date, S.scr === 'startweek'); view().items.forEach(function (it) { var box = document.getElementById('d_' + it.id); if (box && st[it.id]) box.innerHTML = endPill(it, st[it.id]); }); }
 }
 function qData() { var q = {}, nc = {}; for (var k in S.f.q) q[k] = eatNum(S.f.q[k]); for (k in S.f.nc) if (S.f.nc[k]) { nc[k] = true; q[k] = null; } return { q: q, nc: nc }; }

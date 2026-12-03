@@ -162,4 +162,10 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .pagehead .bk { flex: none; margin: 0; }
 .pagehead .place { flex: 1 1 auto; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ovfold__t .cyp-icon { display: inline-block; vertical-align: -0.2em; margin-right: var(--space-2); }
+.daynum__r { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.daynum__r:last-child { border-bottom: 0; }
+.daynum__l { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-weight: 700; }
+.daynum__s { font-weight: 400; font-size: 0.875rem; color: var(--ink-muted); }
+.daynum__v { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.daynum__r--tot .daynum__v { font-size: 2rem; }
 </style>

@@ -18,6 +18,13 @@ def settings(p, name): p.locator('nav [data-to="settings"]').click(); p.wait_for
 def openAll(p):
     # beta 1.43: every part closed under its title opens closed; open them all to read the page
     while p.locator('.ovfold__b[aria-expanded="false"]').count(): p.locator('.ovfold__b[aria-expanded="false"]').first.click(); p.wait_for_timeout(60)
+def bal(p):
+    # beta 1.44: the food a portion is closed under its title on the leftovers page
+    if p.locator('.ovfold__b[data-k="food"][aria-expanded="false"]').count(): p.locator('.ovfold__b[data-k="food"]').click(); p.wait_for_timeout(150)
+    return p.inner_text('#bal')
+def gvo(p):
+    if p.locator('.ovfold__b[data-k="gv"][aria-expanded="false"]').count(): p.locator('.ovfold__b[data-k="gv"]').click(); p.wait_for_timeout(150)
+def dn_(p): return p.inner_text('#din').replace('\n', ' ')
 def dayOpen(p):
     # beta 1.41: on a phone the numbers of the day (Daily) are closed under their title
     if p.locator('.ovfold__b[data-k="day"][aria-expanded="false"]').count(): p.locator('.ovfold__b[data-k="day"]').click(); p.wait_for_timeout(150)
@@ -424,8 +431,8 @@ with sync_playwright() as pw:
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(100)
     assert 'Leftovers' in body(p)
     # beta 1.7 (Daniela, 26/11): only the portions remained; at Minsundu they feed the dinner of the menu of the week first
-    dayOpen(p); t = body(p); assert 'Portions remained after dinner (portions)' in t and 'After lunch' not in t and p.locator('#q_mm').count() == 0 and p.locator('.dinsplit .cyp-stat').count() == 3, t[:1200]
-    assert 'Write the portions remained' in p.inner_text('#bal')
+    dayOpen(p); t = body(p); assert 'Portions left at the end of the day (portions)' in t and 'After dinner (sapa): cooked and not served.' in t and p.locator('#q_mm').count() == 0 and p.locator('.ovfold__b[data-k="food"]').count() == 1, t[:1200]
+    assert 'Write it above' in dn_(p) and 'Cooked 175' in dn_(p), dn_(p)   # beta 1.44 (Mauro, 3/12): the day in four numbers
     # beta 1.33: Save at the bottom with a number missing: the red message comes into view (it stayed at the top, out of sight)
     p.evaluate("window.scrollTo(0, document.body.scrollHeight)"); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
     bt = p.evaluate("(() => { const b = document.querySelector('main .cyp-banner--danger'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.top, r.bottom, innerHeight]; })()")
@@ -434,12 +441,11 @@ with sync_playwright() as pw:
     p.locator('[data-a="hideNotice"]').click(); p.wait_for_timeout(100)
     # beta 1.42 (Mauro, 2/12): with a dinner, first say when the portions were counted
     # beta 1.43 (Mauro, 2/12): the portions remained are counted at the end of the day, after the dinner
-    assert 'Portions remained after dinner (portions)' in body(p) and 'at the end of the day, after dinner (sapa)' in body(p)
     p.fill('#q_pr', '9'); p.locator('[data-a="step"][data-k="pr"][data-s="1"]').click(); assert p.input_value('#q_pr') == '10'
-    t = p.inner_text('#din').replace('\n', ' '); assert 'REMAINED AFTER DINNER 10' in t and 'DINNER (SAPA) 60' in t and 'LEFT FOR ANOTHER DAY 10' in t and 'missing' not in t, t
-    b = p.inner_text('#bal'); assert 'A PORTION' in b and '147 g' in b and '194 portions eaten (124 counted + 60 dinner (sapa) in the menu of the week + 10 for Ukubalula) + 10 portions left = 204 portions.' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
+    t = dn_(p); assert 'Cooked 175' in t and 'lunch 124 + 60 dinner (sapa) + 10 for Ukubalula 194' in t and 'Left 10' in t and '29 more than cooked' in t, t
+    b = bal(p); assert 'A PORTION' in b and '147 g' in b and 'Kitchen staff' not in b and '9 pieces' in b and '1.47 kg' in b, b   # 30 kg for 204 portions
     # beta 1.32 (Mauro, 2/12): a comment of the day with the leftovers, read with the numbers of the day
-    assert p.evaluate("(() => { const a = document.getElementById('q_pr').getBoundingClientRect().top, b = document.getElementById('dn').getBoundingClientRect().top, c = document.getElementById('bal').getBoundingClientRect().top; return a < b && b < c; })()")   # beta 1.39: under the portions remained
+    assert p.evaluate("(() => { const a = document.getElementById('q_pr').getBoundingClientRect().top, b = document.getElementById('dn').getBoundingClientRect().top, c = document.getElementById('din').getBoundingClientRect().top; return a < c && c < b; })()")   # beta 1.39: under the portions remained
     assert p.locator('textarea#dn').count() == 1 and p.input_value('#dn') == '' and p.inner_text('label[for="dn"]') == 'Anything unusual today? Why?'   # beta 1.35 (Daniela, 2/12)
     p.fill('#dn', 'Not enough food for 144 people,\nnothing remained')
     shot(p, '07_after'); tapt(p, 'Save'); p.wait_for_timeout(500)
@@ -448,7 +454,7 @@ with sync_playwright() as pw:
     p.locator('.ovfold__b[data-k="day"]').click(); p.wait_for_timeout(150); assert 'Not enough food for 144 people, nothing remained' in p.inner_text('[data-day]')
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#dn') == 'Not enough food for 144 people, nothing remained'
     # beta 1.42: the leftovers saved after lunch open with "After lunch"; after dinner, all the portions remained are left and the dinner is eaten whole
-    assert '175 cooked − 194 eaten − 10 left = -29: 29 more portions than cooked' in p.inner_text('#bal'), p.inner_text('#bal')   # beta 1.42: the sum written out
+    assert 'Not accounted 29 more than cooked -29' in dn_(p), dn_(p)
     # beta 1.33: a comment changed and left without Save is kept
     p.fill('#dn', 'Not enough food for 144 people, nothing remained. Gas finished'); p.locator('main .bk').click(); p.wait_for_timeout(300)
     for _ in range(20):
@@ -457,17 +463,16 @@ with sync_playwright() as pw:
     dn = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dnote' and not e.get('del')]
     assert len(dn) == 1 and dn[0]['data']['t'].endswith('Gas finished') and p.evaluate("S.scr") == 'today', (dn, p.evaluate("S.scr"))
     # beta 1.34 (Michelle, Luigi 1/12): portions remained given away count as eaten; not more than what is left after the dinner
-    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_gv').count() == 0; gvo(p); assert p.locator('#q_gv').count() == 1 and p.input_value('#q_gv') == ''
     p.fill('#q_gv', '11'); p.wait_for_timeout(100); tapt(p, 'Save'); p.wait_for_timeout(200)
     assert 'The portions given away cannot be more than the 10 portions left.' in body(p), body(p)[:600]
-    p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'LEFT FOR ANOTHER DAY 6' in p.inner_text('#din').replace('\n', ' ').upper(), p.inner_text('#din')
-    assert '4 given away' in p.inner_text('#bal') and '6 portions left' in p.inner_text('#bal'), p.inner_text('#bal')
+    p.fill('#q_gv', '4'); p.wait_for_timeout(150); assert 'Left 6' in dn_(p) and '4 given away' in dn_(p), dn_(p)
     tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
     assert af.get('gv') == 4 and af['pr'] == 10 and af['when'] == 'end', af
     dayOpen(p)
     dayOpen(p); t = body(p); assert 'Given away (children, guard…)' in t and '4 portions' in t, t[:1500]
-    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4'
+    p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_gv') == '4' and 'Given some away?' in body(p)   # open: something was given
     p.fill('#q_gv', ''); tapt(p, 'Save'); p.wait_for_timeout(600)
     af = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
     assert 'gv' not in af, af
@@ -477,18 +482,18 @@ with sync_playwright() as pw:
     assert af == {'pr': 10, 'q': {}, 'nc': {}, 'u': {}, 'when': 'end'}, af
     # beta 1.12 (Letizia, 26/11: "the option to encode each meal quantity in portions: ex: 10 nshima, 6 fish, 30 pork"): the portions remained of each food
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.locator('#q_pf_fsh').count() == 0 and 'The foods did not remain the same' in body(p)
-    left0 = p.inner_text('#bal')
+    left0 = bal(p)
     p.locator('[data-a="byFood"]').click(); p.wait_for_timeout(150); dayOpen(p); t = body(p); assert 'Nshima (portions)' in t and 'Fish (portions)' in t and p.locator('#q_pf_mm').count() == 1 and p.locator('#q_pf_pcs').count() == 0, t[:1500]
-    assert p.inner_text('#bal') == left0   # nothing written for a food: it follows the portions remained
+    assert bal(p) == left0   # nothing written for a food: it follows the portions remained
     p.fill('#q_pf_fsh', '159'); p.locator('[data-a="step"][data-k="pf_fsh"][data-s="1"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pf_fsh') == '160'
-    b2 = p.inner_text('#bal'); assert b2 != left0 and '0.17 kg' in b2 and '1.47 kg' in b2, b2   # fish: 160 remained, 60 for the dinner, 100 left of 294 portions: 0.5 kg x 100 / 294; the mealie meal does not change
+    b2 = bal(p); assert b2 != left0 and '0.17 kg' in b2 and '1.47 kg' in b2, b2   # fish: 160 remained, 60 for the dinner, 100 left of 294 portions: 0.5 kg x 100 / 294; the mealie meal does not change
     tapt(p, 'Save'); p.wait_for_timeout(500); dayOpen(p); t = body(p); assert 'fish 160' in t, t[:1500]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
     assert af == {'pr': 10, 'q': {}, 'nc': {}, 'u': {}, 'prf': {'fsh': 160}, 'when': 'end'}, af
     # opened again: the detail is there; taken off, the day is as before
     p.locator('[data-to="after"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_pf_fsh') == '160' and p.input_value('#q_pr') == '10'
-    p.locator('[data-a="byFood"]').click(); p.wait_for_timeout(150); assert p.locator('#q_pf_fsh').count() == 0 and p.inner_text('#bal') == left0
+    p.locator('[data-a="byFood"]').click(); p.wait_for_timeout(150); assert p.locator('#q_pf_fsh').count() == 0 and bal(p) == left0
     tapt(p, 'Save'); p.wait_for_timeout(500)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     af = [e for e in db['entries'] if e['type'] == 'dafter' and e['centre'] == 'MIN' and e['date'] == '2026-11-19' and not e.get('del')][0]['data']
