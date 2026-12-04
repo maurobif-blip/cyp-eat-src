@@ -517,6 +517,7 @@ with sync_playwright() as pw:
     shot(p, '05c_staff'); p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(150); dayOpen(p); t = body(p); assert '143 g a portion' in t, t[:900]   # 30 kg for 210 portions
     # ---- weekly: deliveries, the stock at the end of the week, the balance
     p.locator('nav [data-to="week"]').click(); p.wait_for_timeout(100)
+    assert 'No. 28587' not in body(p) and p.locator('.ovfold__b[data-k="notes"]').count() == 1; openAll(p)   # beta 1.46: notes and balance closed on a phone
     dayOpen(p); t = body(p); assert '1. Menu of the week' in t and '2. Deliveries' in t and 'No. 28587' in t and '3. Stock in the fridge' in t and 'Balance of the week' in t, t[:1200]
     assert 'Stock at the start of the week' not in t and 'Copy the delivery notes' not in t and 'No. 28301' not in t, t[:1200]
     shot(p, '07b_week')
@@ -556,7 +557,7 @@ with sync_playwright() as pw:
     assert ew['q']['chk'] == 24 and ew['q']['prk'] == 12 and ew['alt'] == {'chk': {'n': 32, 'u': 'pieces', 'w': 20, 'k': 8}, 'prk': {'n': 3, 'u': 'bags', 'k': 4}} and ew['ab'] == {'prk': True} and not any(k.startswith('x_') for k in ew['q']), ew
     p.locator('.step[data-to="endweek"]').click(); p.wait_for_timeout(150); assert p.input_value('#q_chk') == '20' and p.input_value('#q_x_chk') == '32' and p.input_value('#bk_chk') == '8' and p.input_value('#bk_prk') == '4' and p.locator('[data-a="about"][data-k="prk"]').is_checked(); p.locator('main .bk').click(); p.wait_for_timeout(150)
     # balance: chickens ordered 48, left 24 -> 24; daily counts 23
-    g = p.inner_text('.grid4'); assert 'Chicken' in g and '48' in g and '24' in g and '21.91' in g, g   # daily: 23 out, 10 of 210 portions left
+    openAll(p); g = p.inner_text('.grid4'); assert 'Chicken' in g and '48' in g and '24' in g and '21.91' in g, g   # daily: 23 out, 10 of 210 portions left
     shot(p, '08c_week_done')
     # the button that cancelled the food of the whole day is gone
     p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(100)
@@ -729,10 +730,8 @@ with sync_playwright() as pw:
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); it = dict((i['id'], i) for i in db['items']); assert it['fsh']['unit'] == 'kg' and it['fsh']['per'] == 1, it['fsh']
     # meals: lunch and dinner only; a meal with a fixed number of plates is not counted
     settings(p, 'centres'); dayOpen(p); t = body(p); assert 'Breakfast' not in t and 'Dinner: always 60 portions, not counted' in t and 'Lunch: counted by tapping' in t, t[:700]
-    # beta 1.6: the dinner eats the food taken out (off by default); the overview can still turn "cooked with the leftovers of lunch" on and off
-    assert p.locator('[data-a="cdinleft"]').count() == 1 and not p.locator('[data-a="cdinleft"][data-id="MIN"]').is_checked()
-    p.locator('[data-a="cdinleft"][data-id="MIN"]').click(); p.wait_for_timeout(600); db = json.loads(urllib.request.urlopen(B + '/__dump').read()); assert [c for c in db['centres'] if c['id'] == 'MIN'][0]['dinLeft'] is True
-    p.locator('[data-a="cdinleft"][data-id="MIN"]').click(); p.wait_for_timeout(600); db = json.loads(urllib.request.urlopen(B + '/__dump').read()); assert [c for c in db['centres'] if c['id'] == 'MIN'][0]['dinLeft'] is False
+    # beta 1.46: "Dinner is cooked with the leftovers of lunch" is gone from the settings (leftovers counted after dinner since beta 1.43)
+    assert p.locator('[data-a="cdinleft"]').count() == 0
     assert p.locator('[data-a="cmeal"]').count() == 8 and p.input_value('#fx_MIN_Dinner') == '60'
     shot(p, '10e_centres')
     p.locator('[data-a="cmeal"][data-id="NKW"][data-m="Dinner"]').click(); p.wait_for_timeout(200); p.fill('#fx_NKW_Dinner', '40'); p.locator('[data-a="fixSave"][data-id="NKW"][data-m="Dinner"]').click(); p.wait_for_timeout(900)

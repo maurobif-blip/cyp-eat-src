@@ -70,7 +70,7 @@ function list(rows) { return '<div class="cyp-rows">' + rows + '</div>'; }
 var CHN = 0;
 function choice(legend, opts, o) {
   o = o || {}; var nm = o.name || ('ch' + (CHN++));
-  return '<fieldset class="cyp-choice' + (o.cols === 2 ? ' cyp-choice--two' : '') + '"' + (legend ? '' : ' aria-label="' + esc(o.aria || '') + '"') + '>' + (legend ? '<legend>' + legend + '</legend>' : '') +
+  return '<fieldset class="cyp-choice' + (o.cols === 2 ? ' cyp-choice--two' : '') + (o.quiet ? ' cyp-choice--quiet' : '') + '"' + (legend ? '' : ' aria-label="' + esc(o.aria || '') + '"') + '>' + (legend ? '<legend>' + legend + '</legend>' : '') +
     '<div class="cyp-choice__row">' + opts.map(function (x) {
       return '<label><input type="' + (o.many ? 'checkbox' : 'radio') + '" name="' + nm + '" ' + x.at + (x.on ? ' checked' : '') + (x.dis ? ' disabled' : '') + '><span>' + x.l + '</span></label>';
     }).join('') + '</div></fieldset>';

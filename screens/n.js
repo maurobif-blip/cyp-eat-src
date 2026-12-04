@@ -266,8 +266,7 @@ SCREENS.settings = function () {
           }).join('') +
           small('A number: the meal always has that many portions and nobody counts it. Empty: counted by tapping.') +
           choice('', [{ l: 'Leftovers at the end of the day: ' + (c.left ? 'counted' : 'not counted'), on: !!c.left, at: 'data-a="cleft" data-id="' + c.id + '"' }], { many: true, aria: 'Leftovers' }) +
-          (c.meals.indexOf('Dinner') >= 0 ? choice('', [{ l: 'Dinner is cooked with the leftovers of lunch', on: eatDinLeft(db, c.id), at: 'data-a="cdinleft" data-id="' + c.id + '"' }], { many: true, aria: 'Dinner at ' + shown(c.name) }) +
-            small('Then the leftovers are written after lunch, and the dinner portions are not in the food a portion.') : '') +
+          /* beta 1.46: "Dinner is cooked with the leftovers of lunch" taken out: since beta 1.43 the leftovers are counted after dinner */
           ((c.groups || []).length ? small('Also eat here (counted apart):') + list(c.groups.map(function (g) { return row('', esc(g), '', '<button class="cyp-btn cyp-btn--danger" data-a="grpOff" data-id="' + c.id + '" data-g="' + esc(g) + '" aria-label="Remove ' + esc(g) + '">Remove</button>'); }).join('')) : small('Also eat here (counted apart): nobody')) +
           '<div class="cyp-field"><label for="grp_' + c.id + '">A group that eats at ' + esc(shown(c.name)) + '</label><div class="inl"><input id="grp_' + c.id + '" class="cyp-input" type="text" data-f="grp_' + c.id + '" value="' + esc(S.f['grp_' + c.id] || '') + '">' + btn('Add', 'data-a="grpAdd" data-id="' + c.id + '"') + '</div></div>');
       }).join('');

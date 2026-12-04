@@ -171,4 +171,6 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .nrrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .nrrow__t { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; }
 .daynote { font-style: italic; overflow-wrap: anywhere; }
+.cyp-choice--quiet input:checked + span { background: var(--surface-band); border-color: var(--line-strong); color: var(--ink); }
+@media (max-width: 599px) { [data-ovday] .cyp-kv, [data-day] .cyp-kv { grid-template-columns: 1fr; } }
 </style>
