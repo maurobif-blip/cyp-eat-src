@@ -34,6 +34,8 @@ SCREENS.ovcentre = function () {
   var db = view(), c = eatCentre(db, S.ovC); if (!c) return title('Overview') + '<p class="muted">This canteen is not in the list any more.</p>';
   var cs = canteens(db), wide = WIDE.matches, a = eatAccount(db, c.id, S.week, todayStr());
   var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
+  /* beta 1.45: the days validated by the office */
+  drows.forEach(function (r, i) { var v = eatValid(db, c.id, a.days[i].date); if (v) r[1] = (r[1] ? r[1] + ' ' : '') + tag(v.changed ? 'warn' : 'ok', v.changed ? 'Changed' : 'Validated'); });
   return title(ovName(c)) + weekBar() + '<p class="body-strong">' + verdictTag(a) + '</p>' +
     h2('Day by day') + small('Open a day to see what was eaten.') +
     (wide ? card(table([['Day'], ['Written'], ['Eaten', 1], ['Menu of the week', 1], ['Cooked', 1], ['Left', 1], ['Not accounted', 1]], drows, null, { dense: true, go: a.days.map(function (x) { return x.st === 'future' ? '' : 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"'; }) })) + small(UNACC_TXT)
@@ -65,12 +67,54 @@ function weekNotesCard(db, c, a) {
   /* beta 1.41: one row for each comment, the whole row opens the day (the two columns left a narrow column for the words) */
   return h2('Comments of the days') + list(ns.map(function (n) { return linkRow('', esc(dayName(n.date)), esc(n.t), 'data-a="ovDay" data-id="' + c.id + '" data-d="' + n.date + '"'); }).join(''));
 }
+/* beta 1.45 (Mauro, 3/12, comment from the Overview on this page: "here I need to take over and validate"): the office corrects the day in the
+   pages of who counts, then says the day is right. A change written after the validation shows */
+function officeCard(db, c, d) {
+  var v = eatValid(db, c.id, d), when = v && v.at ? dayName(eatToday(v.at)) + ' ' + new Date(v.at).toTimeString().slice(0, 5) : '';
+  return card(h3('The office') +
+    (v ? '<p>' + tag(v.changed ? 'warn' : 'ok', v.changed ? 'Changed after the validation' : 'Validated') + ' <span class="small muted">' + esc(v.by) + (when ? ', ' + esc(when) : '') + '</span></p>' : '<p class="muted">Not validated yet.</p>') +
+    (v && !v.changed ? btn('Take back the validation', 'data-a="ovUnvalid"') : btn(v ? 'Validate again' : 'Validate this day', 'data-a="ovValid"', 'primary', 'check')) +
+    btn('Correct the data of this day', 'data-a="ovEdit"'), 'data-office');
+}
+/* beta 1.45 (Mauro, 4/12: "the app reads the comment of the day and puts what is valuable in the data"): read when the page opens; each number
+   found is shown next to what is written, and goes in the data with one tap */
+var NR_LABEL = { lunch: 'Portions at lunch', dinner: 'Dinner (sapa)', kitchen_staff: 'Kitchen staff who ate', cooked: 'Portions cooked', left: 'Portions left', given: 'Given away' };
+function nrKey(c, d, t) { return c + '|' + d + '|' + t; }
+function noteReadCard(db, c, d) {
+  var n = eatGet(db, 'dnote', c.id, d, ''); if (!n || !n.data.t) return '';
+  var k = nrKey(c.id, d, n.data.t); S.nr = S.nr || {}; var r = S.nr[k];
+  if (!r && S.online && S.sess.mode === 'admin') { S.nr[k] = r = { busy: true }; post({ action: 'note_read', mode: S.sess.mode, cred: S.sess.cred, centre: c.id, date: d }, 90000).then(function (res) { S.nr[k] = res && res.ok ? res : { ok: false, error: res && res.error }; bgRender(); }, function () { S.nr[k] = { ok: false, error: 'net' }; bgRender(); }); }
+  var now = eatNoteNow(db, c.id, d), body = '<p class="daynote">“' + esc(n.data.t) + '”' + (n.byName ? ' <span class="small muted">' + esc(n.byName) + '</span>' : '') + '</p>';
+  if (!r) body += small('Read when there is internet.');
+  else if (r.busy) body += '<p class="muted" aria-live="polite">Reading the comment…</p>';
+  else if (!r.ok) body += small(r.error === 'no_reader' ? 'The reader is off (Settings > Photo reader).' : 'The comment could not be read now.') + btn('Read again', 'data-a="nrAgain" data-k="' + esc(k) + '"');
+  else {
+    var rows = (r.facts || []).map(function (f, i) {
+      var it = f.item ? eatItem(db, f.item) : null, cur = f.field === 'food' ? (now.food[f.item] != null ? now.food[f.item] : null) : now[f.field], same = cur != null && Number(cur) === Number(f.value);
+      return '<div class="nrrow"><div class="nrrow__t"><span class="body-strong">' + (it ? esc(it.name) + ' taken out' : NR_LABEL[f.field]) + ': ' + fmt(f.value) + (it ? ' ' + esc(it.use) : '') + '</span>' +
+        '<span class="small muted">In the data: ' + (cur == null ? 'not written' : fmt(cur)) + (f.quote ? ' · “' + esc(f.quote) + '”' : '') + '</span></div>' +
+        (same ? tag('ok', 'Already in the data') : btn('Put in the data', 'data-a="nrApply" data-i="' + i + '" data-k="' + esc(k) + '"')) + '</div>';
+    });
+    var todo = (r.facts || []).filter(function (f) { var cur = f.field === 'food' ? now.food[f.item] : now[f.field]; return !(cur != null && Number(cur) === Number(f.value)); }).length;
+    body += (rows.length ? rows.join('') : '<p class="muted">No number for the data in this comment.</p>') + (r.summary ? small(esc(r.summary)) : '') + (todo > 1 ? btn('Put all in the data', 'data-a="nrApply" data-i="all" data-k="' + esc(k) + '"', 'primary') : '');
+  }
+  return card(h3('The comment of the day') + body, 'data-noteread');
+}
+function nrPut(c, d, f) {
+  var db = view(), g = function (t, m) { return eatGet(db, t, c, d, m || ''); }, cp = function (e, base) { return e ? JSON.parse(JSON.stringify(e.data)) : base; };
+  var put = function (type, meal, data) { queue({ kind: 'entry', e: { type: type, centre: c, date: d, meal: meal || '', data: data, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); };
+  if (f.field === 'lunch') { var p = cp(g('people', 'Lunch'), {}); p.n = f.value; p.done = true; delete p.skip; put('people', 'Lunch', p); }
+  else if (f.field === 'dinner') put('people', 'Dinner', { n: f.value, done: true });
+  else if (f.field === 'kitchen_staff') put('staff', '', { n: f.value });
+  else if (f.field === 'cooked' || f.field === 'food') { var b = cp(g('dbefore'), { q: {}, nc: {}, u: {} }); b.q = b.q || {}; b.nc = b.nc || {}; if (f.field === 'cooked') b.pc = f.value; else { b.q[f.item] = f.value; delete b.nc[f.item]; } put('dbefore', '', b); }
+  else if (f.field === 'left' || f.field === 'given') { var a = cp(g('dafter'), { q: {}, nc: {}, u: {} }); if (f.field === 'left') { a.pr = f.value; a.when = 'end'; } else a.gv = f.value; put('dafter', '', a); }
+}
 SCREENS.ovday = function () {
   var db = view(), c = eatCentre(db, S.ovC); if (!c || !S.ovD) return title('Overview');
   var a = eatAccount(db, c.id, eatMonday(S.ovD), todayStr()), body = ovDayBody(db, c, a, S.ovD);
   /* the day before and the day after, without going back */
   var prev = eatAddDays(S.ovD, -1), next = eatAddDays(S.ovD, 1), t = todayStr();
-  return body + '<div class="two">' + btn(WD[eatWeekday(prev)] + ' ' + Number(prev.slice(8, 10)), 'data-a="ovDayStep" data-d="-1"', '', 'back') +
+  return body + noteReadCard(db, c, S.ovD) + officeCard(db, c, S.ovD) + '<div class="two">' + btn(WD[eatWeekday(prev)] + ' ' + Number(prev.slice(8, 10)), 'data-a="ovDayStep" data-d="-1"', '', 'back') +
     (next <= t ? btn(WD[eatWeekday(next)] + ' ' + Number(next.slice(8, 10)), 'data-a="ovDayStep" data-d="1"', '', 'next') : '') + '</div>';
 };
 /* beta 1.12 (Mauro, 26/11: "there is always the warning, there's too much alarm"): red and yellow only for what the numbers say (food short in the
@@ -995,6 +1039,16 @@ A.ovBack = function () { var ids = OVSECS.map(function (x) { return x[0]; }), wa
 A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render(); };
 A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); };
 A.ovAll = function () { S.ovC = ''; go('overview'); };
+A.ovValid = function () { queue({ kind: 'entry', e: { type: 'dvalid', centre: S.ovC, date: S.ovD, meal: '', data: { ok: true }, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); okSignal(); S.keepScroll = true; render(); };
+A.ovUnvalid = function () { queue({ kind: 'entry', e: { type: 'dvalid', centre: S.ovC, date: S.ovD, meal: '', data: { ok: false }, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); S.keepScroll = true; render(); };
+/* the office opens the pages of who counts for this centre and this day; Overview in the bar brings it back */
+A.ovEdit = function () { S.oe = { c: S.ovC, d: S.ovD, back: S.sess.centre || '' }; S.sess.centre = S.ovC; S.date = S.ovD; S.dayOk = true; go('today'); };
+A.nrAgain = function (el) { if (S.nr) delete S.nr[el.getAttribute('data-k')]; render(); };
+A.nrApply = function (el) {
+  var r = (S.nr || {})[el.getAttribute('data-k')], i = el.getAttribute('data-i'); if (!r || !r.facts) return;
+  var now = eatNoteNow(view(), S.ovC, S.ovD), fs = i === 'all' ? r.facts.filter(function (f) { var cur = f.field === 'food' ? now.food[f.item] : now[f.field]; return !(cur != null && Number(cur) === Number(f.value)); }) : [r.facts[Number(i)]];
+  fs.forEach(function (f) { if (f) nrPut(S.ovC, S.ovD, f); }); okSignal(); S.keepScroll = true; render();
+};
 A.ovDay = function (el) { S.ovC = el.getAttribute('data-id'); S.ovD = el.getAttribute('data-d'); go('ovday'); };
 A.ovFold = function (el) {
   var k = el.getAttribute('data-k'), st = (S.fo = S.fo || {}); st[k] = !st[k]; S.keepScroll = true; render();

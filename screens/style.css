@@ -168,4 +168,7 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .daynum__s { font-weight: 400; font-size: 0.875rem; color: var(--ink-muted); }
 .daynum__v { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .daynum__r--tot .daynum__v { font-size: 2rem; }
+.nrrow { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.nrrow__t { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; }
+.daynote { font-style: italic; overflow-wrap: anywhere; }
 </style>

@@ -632,6 +632,29 @@ with sync_playwright() as pw:
     p.locator('main .ovdays [data-a="ovDay"], main tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
     assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
     assert p.evaluate("S.depth") == 0 and p.evaluate("S.hist.length") == 0   # the wordmark takes back the steps of the phone too
+    p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400); assert p.evaluate("S.scr") == 'ovday'
+    # beta 1.45 (Mauro, 4/12): the comment of the day is read; the numbers found go in the data with one tap
+    for _ in range(30):
+        if 'Reading the comment' not in p.inner_text('[data-noteread]'): break
+        p.wait_for_timeout(200)
+    nr = p.inner_text('[data-noteread]'); assert 'Pork taken out: 18 kg' in nr and 'In the data: not written' in nr and 'Dinner (sapa): 54' in nr and 'In the data: 60' in nr and 'zzz' not in nr and 'The dinner had 2 portions less than planned.' in nr, nr
+    p.locator('[data-noteread] [data-a="nrApply"][data-i="0"]').click(); p.wait_for_timeout(1500)
+    assert 'Already in the data' in p.inner_text('[data-noteread]') and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.prk") == 18 and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.chk") == 23
+    p.locator('[data-noteread] [data-a="nrApply"][data-i="1"]').click(); p.wait_for_timeout(1500); assert p.evaluate("eatDayUse(view(), 'MIN', '2026-11-19').dinner") == 54
+    # beta 1.45 (Mauro, 3/12, comment on this page: "take over and validate"): the office validates the day, and corrects it in the pages of who counts
+    assert 'Not validated yet.' in p.inner_text('[data-office]'); p.locator('[data-a="ovValid"]').click(); p.wait_for_timeout(1500)
+    dv = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dvalid' and not e.get('del')]; assert len(dv) == 1 and dv[0]['data'] == {'ok': True} and dv[0]['date'] == '2026-11-19', dv
+    assert 'Validated' in p.inner_text('[data-office]') and p.locator('[data-a="ovUnvalid"]').count() == 1
+    p.locator('[data-a="ovEdit"]').click(); p.wait_for_timeout(400)
+    assert p.evaluate("S.scr") == 'today' and 'Office: you are correcting Minsundu, Thu 19 Nov.' in body(p) and p.locator('nav [data-to="people"]').count() == 1 and p.locator('nav [data-to="ovday"]').count() == 1, body(p)[:500]
+    p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(300); assert p.evaluate("S.sess.centre") == 'MIN' and p.evaluate("S.date") == '2026-11-19'
+    p.locator('nav [data-to="ovday"]').click(); p.wait_for_timeout(400)
+    assert p.evaluate("S.scr") == 'ovday' and p.evaluate("S.oe") is None and 'thu 19 nov' in p.inner_text('main h1').lower() and 'Changed after the validation' not in p.inner_text('[data-office]')
+    p.locator('[data-a="ovUnvalid"]').click(); p.wait_for_timeout(1200); assert 'Not validated yet.' in p.inner_text('[data-office]')
+    # the test day as it was (the numbers below count on it)
+    p.evaluate("(() => { const b = JSON.parse(JSON.stringify(eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data)); delete b.q.prk; queue({ kind: 'entry', e: { type: 'dbefore', centre: 'MIN', date: '2026-11-19', meal: '', data: b, by: '', byName: 'test', at: nowIso() } }); queue({ kind: 'entry', e: { type: 'people', centre: 'MIN', date: '2026-11-19', meal: 'Dinner', data: { n: 0, skip: true }, by: '', byName: 'test', at: nowIso() } }); })()"); p.wait_for_timeout(1500)
+    assert p.evaluate("eatDayUse(view(), 'MIN', '2026-11-19').dinner") == 60 and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.prk") is None
+    p.locator('button.eat-home').click(); p.wait_for_timeout(300)
     # beta 1.38 (Mauro, 2/12: "sbaglia la canteen, mette sempre Minsundu"): in the Overview a new note starts on the first centre; the photo replaces it, a centre chosen by hand stays
     rdjs = "(() => { S.noteNo = ''; go('note'); %s var rd = S.rd = { img: '', data: '', state: 'read', reads: [{ clear: true, no: '29999', date: '', centre: 'LUI', q: { mm: 1 } }], t0: Date.now(), id: 'rdt', i: 0, saved: [], photo: '', inbox: '' }; S.f.rdId = 'rdt'; rdApply(rd); var c = S.f.centre; S.rd = null; go('overview'); return c; })()"
     assert p.evaluate(rdjs % "if (S.f.centre !== 'MIN') return 'start ' + S.f.centre;") == 'LUI'

@@ -8,6 +8,8 @@ const store = { key: () => 'testkey', now: () => nowOverride || new Date().toISO
   /* a fake photo reader: answers as if the photo were note 28301, 12 bags of mealie meal for Holy Family */
   backupInfo: () => ({ on: true, last: '2026-11-19T00:01:00Z' }),
   readerOn: () => !!readerKey, setReaderKey: (v) => { readerKey = v; },
+  /* a fake reader of the comment of the day: what a reader would find in "18 kg of pork in 84 pieces; 56 planned for sapa but 54 portions" */
+  readText: (text) => ({ ok: true, json: { facts: [{ field: 'food', item: 'prk', value: 18, quote: '18 kg of pork' }, { field: 'dinner', value: 54, quote: '54 portions' }, { field: 'food', item: 'zzz', value: 3 }, { field: 'cooked', value: 'x' }], summary: 'The dinner had 2 portions less than planned.' } }),
   /* a fake reader of the plan of the week: the paper of Minsundu, 23-29 November */
   readPlan: (img, db) => ({ ok: true, photo: 'photo_plan_minsundu_1', plan: C.eatPlanRead(db, { readable: true, kitchen: 'Minsundu', week_start: '2026-11-16', days: [
     { day: 'Monday', food: 'Eggs', lunch: 120, dinner: 40, items: [{ item: 'egg', quantity: 7 }] },

@@ -158,9 +158,11 @@ function fixedMeals() { return centreMeals().filter(function (m) { return countM
 /* the main pages, then More: the tools that are not a page (Comment, Change, Sign out) */
 function navItems() {
   var m = S.sess.mode;
+  /* beta 1.45: the office correcting a day has the pages of who counts, and Overview to go back */
+  if (m === 'admin' && S.oe) return [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['ovday', 'Overview', 'chart']];
   return (m === 'admin' ? [['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [] : [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
 }
-function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin') return s === 'settings' || s === 'setsec' ? 'settings' : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
+function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin' && S.oe) return NAV[s] === 'people' || NAV[s] === 'today' ? NAV[s] : 'ovday'; if (m === 'admin') return s === 'settings' || s === 'setsec' ? 'settings' : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
 function navBar(wide) {
   if (!navItems().length) return '';
   var on = navOn(), links = navItems().map(function (x) { return '<a href="#" class="navi' + (wide ? ' label-caps' : '') + '" data-a="go" data-to="' + x[0] + '"' + (x[0] === on ? ' aria-current="page"' : '') + '>' + (wide ? '' : ic(x[2])) + x[1] + '</a>'; }).join('');
@@ -168,7 +170,7 @@ function navBar(wide) {
 }
 /* what went wrong or is missing (danger), and what was saved (ok) */
 function noticeHtml() {
-  return (S.notice ? banner('danger', esc(S.notice), 'alert', btn('Close', 'data-a="hideNotice"')) : '') + (S.good ? banner('ok', esc(S.good)) : '');
+  return (S.oe && S.sess && S.sess.mode === 'admin' && S.scr !== 'ovday' ? banner('', 'Office: you are correcting ' + esc(shown((eatCentre(view(), S.oe.c) || {}).name || '')) + ', ' + esc(dayName(S.oe.d)) + '.', 'status', btn('Back to the overview', 'data-a="go" data-to="ovday"')) : '') + (S.notice ? banner('danger', esc(S.notice), 'alert', btn('Close', 'data-a="hideNotice"')) : '') + (S.good ? banner('ok', esc(S.good)) : '');
 }
 function render() {
   var app = document.getElementById('app'), h = '';
@@ -237,7 +239,7 @@ function topHistory() {
 }
 /* beta 1.30: the place on the page is kept when another page opens over it, and found again with Back */
 function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (S.sess && S.scr && S.scr !== scr) { if (isTop(scr)) topHistory(); else if (!back) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); S.depth = (S.depth || 0) + 1; } catch (e) {} } }
-  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } S.scr = scr; S.f = {}; S.fo = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
+  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } if (S.oe && (scr === 'ovday' || scr === 'overview' || scr === 'ovcentre' || scr === 'settings')) { S.sess.centre = S.oe.back; S.ovC = S.oe.c; S.ovD = S.oe.d; S.oe = null; } S.scr = scr; S.f = {}; S.fo = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
 function backFromMore(msg) {
   var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'overview' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));

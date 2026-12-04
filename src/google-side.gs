@@ -39,6 +39,7 @@ function altWords_(it, a) {
 function details_(db, e) {
   var d = e.data || {}, parts = [], id, it;
   if (e.type === 'dnote') return d.t || '(comment taken out)';
+  if (e.type === 'dvalid') return d.ok ? 'Validated by the office' : 'Validation taken back';
   if (e.type === 'menu') {
     if (d.mm) parts.push(e.meal === 'Breakfast' ? 'Porridge' : 'Nshima');
     if (d.bread) parts.push('Bread');
@@ -74,7 +75,7 @@ function details_(db, e) {
   if (e.type === 'after' && (d.kept != null || d.keptNc)) parts.push('Meals kept for later: ' + (d.keptNc ? 'not counted' : d.kept));
   return parts.join('; ');
 }
-var STEP_ = { menu: 'What we eat', before: 'Quantities before', after: 'Quantities after', skip: 'Food not counted', received: 'Food delivered', endweek: 'End of the week', startweek: 'Start of the week', dmenu: 'What we eat today', dbefore: 'Quantities for today', dafter: 'Leftovers', dskip: 'Food not counted', dnote: 'Comment of the day' };
+var STEP_ = { menu: 'What we eat', before: 'Quantities before', after: 'Quantities after', skip: 'Food not counted', received: 'Food delivered', endweek: 'End of the week', startweek: 'Start of the week', dmenu: 'What we eat today', dbefore: 'Quantities for today', dafter: 'Leftovers', dskip: 'Food not counted', dnote: 'Comment of the day' , dvalid: 'Validated by the office' };
 /* after "start clean": the rows of the tests leave the sheets people, food and stock (the header stays; deliveries, log and comments stay) */
 function cleanSheets_() {
   ['people', 'food', 'stock'].forEach(function (name) {
@@ -143,6 +144,8 @@ function store_() {
     setReaderKey: function (v) { if (v) props_().setProperty('geminiKey', v); else props_().deleteProperty('geminiKey'); },
     read: readNote_,
     readPlan: readPlan_,
+    /* beta 1.45: the comment of the day, read by the fast reader (text only) */
+    readText: function (text) { return gemini_(text, null, READ_FAST); },
     inbox: inbox_,
     backupInfo: backupInfo_,
     save: function (db, info) {
@@ -238,7 +241,7 @@ function readCall_(img, db, cfg, before, skip) {
 function gemini_(text, img, cfg) {
   var key = props_().getProperty('geminiKey'); if (!key) return { ok: false, error: 'no_reader' };
   var gc = { responseMimeType: 'application/json' }; if (cfg.high) gc.mediaResolution = 'MEDIA_RESOLUTION_HIGH';
-  var body = { contents: [{ parts: [{ text: text }, { inline_data: { mime_type: 'image/jpeg', data: img } }] }], generationConfig: gc }, last = '', busy = false, t0 = Date.now();
+  var body = { contents: [{ parts: img ? [{ text: text }, { inline_data: { mime_type: 'image/jpeg', data: img } }] : [{ text: text }] }], generationConfig: gc }, last = '', busy = false, t0 = Date.now();
   for (var i = 0; i < cfg.models.length; i++) {
     var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + cfg.models[i] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     var code = res.getResponseCode(); last = cfg.models[i] + ' ' + code + ' ' + res.getContentText().slice(0, 160);
@@ -265,6 +268,14 @@ function readNote_(img, db, have) {
    office saved. The log gives, for each note, whether the number, the place and every quantity were read right, and the time. */
 function readerTestFast() { readerTest_(READ_FAST); }
 function readerTestGood() { readerTest_(READ_GOOD); }
+/* beta 1.45: run from the editor to see what the reader finds in the last comments of the day; writes nothing */
+function noteReadTest() {
+  var db = store_().load(), list = db.entries.filter(function (e) { return e.type === 'dnote' && !e.del && e.data && e.data.t; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; }).slice(0, 6);
+  for (var i = 0; i < list.length; i++) {
+    var e = list[i], r = gemini_(eatNotePrompt(db, e.centre, e.date), null, READ_FAST);
+    Logger.log(e.centre + ' ' + e.date + ': ' + e.data.t.slice(0, 120) + '\n  -> ' + (r.ok ? JSON.stringify(eatNoteFacts(db, e.centre, r.json)) + ' (' + r.ms + ' ms)' : r.error + ' ' + (r.detail || '')));
+  }
+}
 function readerTest_(cfg) {
   var db = store_().load(), t0 = Date.now(), seen = {}, list = [], tot = { n: 0, no: 0, place: 0, items: 0, all: 0, ms: 0, fail: 0 };
   db.entries.filter(function (e) { return e.type === 'note' && !e.del && e.data && e.data.photo && !e.data.off; })
@@ -446,7 +457,7 @@ function doPost(e) {
       lock = LockService.getScriptLock(); lock.waitLock(25000);
       return reply_(eatHandle(req, store_()));
     }
-    if (['hello', 'read', 'photo_put', 'inbox_list', 'inbox_read', 'inbox_done'].indexOf(req.action) < 0) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
+    if (['hello', 'read', 'note_read', 'photo_put', 'inbox_list', 'inbox_read', 'inbox_done'].indexOf(req.action) < 0) { lock = LockService.getScriptLock(); lock.waitLock(25000); }
     return reply_(eatHandle(req, store_()));
   } catch (err) { return reply_({ ok: false, error: 'server', detail: String(err) }); }
   finally { if (lock) { try { lock.releaseLock(); } catch (x) {} } }

@@ -533,6 +533,16 @@ assert.ok(r.results[0].again);
   assert.ok(ent('dafter', 'MIN', '2026-11-23', '', { pr: 6, when: 'end' }).ok); du = C.eatDayUse(db, 'MIN', '2026-11-23');
   assert.deepEqual([du.base, du.dinnerShort, du.leftPortions, du.atEnd, C.eatUnacc(du)], [160, 0, 6, true, 10]); assert.ok(ent('dafter', 'MIN', '2026-11-23', '', { pr: 6, when: 'x' }).ok); assert.equal(C.eatDayUse(db, 'MIN', '2026-11-23').atEnd, false);
   du = C.eatDayUse(db, 'NKW', '2026-11-24');
+  // beta 1.45 (Mauro, 3-4/12): the office validates a day; the reader of the comment of the day gives only clean numbers
+  assert.equal(C.eatValid(db, 'MIN', '2026-11-23'), null);
+  assert.ok(ent('dvalid', 'MIN', '2026-11-23', '', { ok: true }, '2026-11-24T23:00:00.000Z').ok); var vv = C.eatValid(db, 'MIN', '2026-11-23'); assert.ok(vv && !vv.changed, JSON.stringify(vv));
+  assert.ok(ent('dnote', 'MIN', '2026-11-23', '', { t: '18 kg of pork in 84 pieces' }, '2026-11-24T23:30:00.000Z').ok); assert.ok(C.eatValid(db, 'MIN', '2026-11-23').changed);
+  assert.ok(ent('dvalid', 'MIN', '2026-11-23', '', { ok: false }, '2026-11-24T23:40:00.000Z').ok); assert.equal(C.eatValid(db, 'MIN', '2026-11-23'), null);
+  var np = C.eatNotePrompt(db, 'MIN', '2026-11-23'); assert.ok(np.indexOf('18 kg of pork in 84 pieces') > 0 && np.indexOf('dinner (the portions') > 0 && np.indexOf('prk = Pork') > 0, np);
+  assert.equal(C.eatNotePrompt(db, 'MIN', '2026-11-22'), null); assert.equal(C.eatNotePrompt(db, 'NKW', '2026-11-23'), null);
+  var nf = C.eatNoteFacts(db, 'NKW', { facts: [{ field: 'food', item: 'prk', value: '18', quote: '18 kg' }, { field: 'dinner', value: 54 }, { field: 'food', item: 'zzz', value: 3 }, { field: 'left', value: -1 }, { field: 'cost', value: 4 }, { field: 'lunch', value: 86.4 }], summary: 'x' });
+  assert.deepEqual(nf.facts, [{ field: 'food', item: 'prk', value: 18, quote: '18 kg' }, { field: 'lunch', item: '', value: 86, quote: '' }]);   // no dinner at Nkwazi
+  assert.equal(C.eatNoteFacts(db, 'MIN', { facts: [{ field: 'dinner', value: 54 }] }).facts.length, 1); assert.deepEqual(C.eatNoteFacts(db, 'MIN', null).facts, []);
   // beta 1.34 (Michelle, Luigi 1/12): portions remained given away (children, the guard) are eaten, not left; a portion stays the same; not accounted stays the same
   const na0 = C.eatUnacc(du), mm0 = C.eatPerPlate(du, 'mm');
   assert.ok(ent('dafter', 'NKW', '2026-11-24', '', { pr: 6, gv: 4 }).ok); du = C.eatDayUse(db, 'NKW', '2026-11-24');
