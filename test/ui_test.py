@@ -660,6 +660,10 @@ with sync_playwright() as pw:
     rdjs = "(() => { S.noteNo = ''; go('note'); %s var rd = S.rd = { img: '', data: '', state: 'read', reads: [{ clear: true, no: '29999', date: '', centre: 'LUI', q: { mm: 1 } }], t0: Date.now(), id: 'rdt', i: 0, saved: [], photo: '', inbox: '' }; S.f.rdId = 'rdt'; rdApply(rd); var c = S.f.centre; S.rd = null; go('overview'); return c; })()"
     assert p.evaluate(rdjs % "if (S.f.centre !== 'MIN') return 'start ' + S.f.centre;") == 'LUI'
     assert p.evaluate(rdjs % "A.noteCentre({ getAttribute: function () { return 'NKW'; } });") == 'NKW'
+    # beta 1.47: a note for two places, read without the part of each: the part of the second is estimated; no number read: the next of the booklet
+    two = p.evaluate("(() => { S.noteNo = ''; go('note'); var rd = S.rd = { img: '', data: '', state: 'read', reads: [{ clear: true, no: '', date: '', centre: 'MIN', placeText: 'Misundu and Luigi canteen', q: { egg: 22 } }], t0: Date.now(), id: 'rdt2', i: 0, saved: [], photo: '', inbox: '' }; S.f.rdId = 'rdt2'; rdApply(rd); var r = { c: S.f.centre, parts: S.f.parts, no: S.f.no, guess: S.f.noGuess, txt: document.querySelector('main').innerText }; S.rd = null; go('overview'); return r; })()")
+    assert two['c'] == 'MIN' and len(two['parts']) == 1 and two['parts'][0]['to'] == 'LUI' and 0 < two['parts'][0]['q']['egg'] < 22 and two['parts'][0]['est'], two
+    assert two['guess'] and two['no'] and 'The red number could not be read' in two['txt'] and 'A part for another place: ' in two['txt'], two
     # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
     assert 'comments of the days' in body(p).lower() and 'Not enough food for 144 people' in body(p)
@@ -702,8 +706,12 @@ with sync_playwright() as pw:
     shot(p, '10b_notes_parts')
     p.locator('[data-a="noteOpen"][data-no="28301"]').first.click(); p.wait_for_timeout(100)
     assert 'See the photo of the note' in body(p)
-    # a part added by hand: not more than the note has
-    p.select_option('#pto', label='Chinika House'); p.select_option('#pit', 'mm'); p.fill('#pqt', '20'); tapt(p, 'Add the part')
+    # a part added by hand: not more than the note has. beta 1.47: the card opens closed, the place and the food start empty, the quantity is estimated
+    assert p.locator('#pto').count() == 0; p.locator('[data-fold="noteparts"] button.ovfold__b').click(); p.wait_for_timeout(100)
+    assert p.input_value('#pto') == '' and p.input_value('#pit') == '' and p.input_value('#pqt') == ''
+    p.select_option('#pto', label='Chinika House'); p.wait_for_timeout(100); p.select_option('#pit', 'mm'); p.wait_for_timeout(100)
+    assert p.input_value('#pqt') != '' and 'Estimated from the last notes' in body(p), body(p)[:1500]
+    p.fill('#pqt', '20'); tapt(p, 'Add the part')
     assert 'the part cannot be more' in body(p)
     p.select_option('#pto', label='Chinika House'); p.select_option('#pit', 'mm'); p.fill('#pqt', '2'); tapt(p, 'Add the part')
     assert '2 bags of mealie meal for Chinika House' in body(p)
@@ -950,14 +958,20 @@ with sync_playwright() as pw:
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28340'][0]
     assert n['data']['q'] == {'mm': 12} and n['data']['photo'].startswith('inboxphoto_') and n['byName'] == 'Deliveries', n
     ib = inbox(); assert sorted(x['done'] for x in ib) == [False, False, True] and [x['readN'] for x in ib if x['done']] == [1], ib
+    # beta 1.47: removing a note asks in a sheet, where the finger is (no second press at the bottom of the page)
+    p.evaluate("S.noteNo = '28340'; go('note')"); p.wait_for_timeout(300); tapt(p, 'Remove this note')
+    assert 'Remove note 28340?' in p.inner_text('#modal'); tapt(p, 'Keep it'); assert p.locator('#modal .cyp-sheet').count() == 0
+    assert any(e['data']['no'] == '28340' and not e['data'].get('off') for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'note' and not e.get('del'))
+    p.evaluate("go('deliver')"); p.wait_for_timeout(600)
     # a photo that is not needed leaves the list, asked twice; beta 1.24: a copy of a note already saved is said so
     p.locator('[data-a="dvHand"]').count(); tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
     dayOpen(p); t = body(p); assert 'Note 28301 is already saved (Holy Family, Thu 19 Nov): this photo is probably a copy.' in t, t[:900]   # the reader read 28301, saved before
     p.fill('#nno', '28399'); p.evaluate("render()"); p.wait_for_timeout(150)
     assert 'is already saved' not in body(p) and p.get_by_role('button', name='Not needed (a copy, or not a note): take this photo off the list').count() == 1
     p.fill('#nno', '28301'); p.evaluate("render()"); p.wait_for_timeout(150)
-    tapt(p, 'Already saved: take this photo off the list'); assert 'Press again to take this photo off the list' in body(p)
-    tapt(p, 'Press again to take this photo off the list'); p.wait_for_timeout(1200)
+    tapt(p, 'Already saved: take this photo off the list'); assert 'Take this photo off the list?' in p.inner_text('#modal')   # beta 1.47: a sheet asks
+    tapt(p, 'Keep it'); assert p.locator('#modal .cyp-sheet').count() == 0
+    tapt(p, 'Already saved: take this photo off the list'); tapt(p, 'Yes, take it off'); p.wait_for_timeout(1200)
     dayOpen(p); t = body(p); assert 'Photo taken off the list' in t and '1 photo to check' in t, t[:700]
     ib = inbox(); assert sorted((x['done'], x['discarded']) for x in ib) == [(False, False), (True, False), (True, True)], ib
     # the overview says it and opens it; there the note asks how long it should last

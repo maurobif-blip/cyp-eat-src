@@ -787,18 +787,26 @@ console.log('core tests 1.14: all passed');
   assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29723', q: { prk: 30 } }).ok);
   const nr = C.eatNoteNear(db, '29721');
   assert.deepEqual([nr.prev.no, nr.next.no], ['29720', '29723']);
-  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-18', '2026-11-18'), { date: '2026-11-18', was: '', why: '' });
-  // a date after the photo: the day of the photo
-  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-28', '2026-11-18'), { date: '2026-11-18', was: '2026-11-28', why: 'after' });
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-18', '2026-11-18'), { date: '2026-11-18', was: '', why: '', from: '' });
+  // a date after the photo: one digit of the day changed, to fall between the notes 29720 (16/11) and 29723 (18/11)
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-28', '2026-11-18'), { date: '2026-11-18', was: '2026-11-28', why: 'after', from: 'order' });
   // a back dated note stays as written
   assert.equal(C.eatNoteDate(db, '29722', '2026-11-10', '2026-11-18').date, '2026-11-10');
   // day and month swapped: 12/11 written, read as 2026-12-11 on a photo of 18/11: 2026-11-12
-  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-12-11', '2026-11-18'), { date: '2026-11-12', was: '2026-12-11', why: 'after' });
-  // the swap too far before the note saved just before: the day of the photo
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-12-11', '2026-11-18'), { date: '2026-11-12', was: '2026-12-11', why: 'after', from: 'swap' });
+  // nothing fits: the day of the photo
   assert.equal(C.eatNoteDate(db, '29721', '2026-12-01', '2026-11-18').date, '2026-11-18');
   // nothing read, or not a date
-  assert.deepEqual(C.eatNoteDate(db, '29721', '', '2026-11-18'), { date: '2026-11-18', was: '', why: 'none' });
+  assert.deepEqual(C.eatNoteDate(db, '29721', '', '2026-11-18'), { date: '2026-11-18', was: '', why: 'none', from: 'photo' });
   assert.equal(C.eatNoteDate(db, '29721', '2026-02-30', '2026-11-18').date, '2026-11-18');
+  // a photo taken days later: the date of the note saved just after (the note is between the two)
+  assert.deepEqual(C.eatNoteDate(db, '29721', '', '2026-11-25'), { date: '2026-11-18', was: '', why: 'none', from: 'next', near: '29723' });
+  // a date read well before the note saved just before, with one digit that puts it in the window: 07/11 read for 17/11
+  assert.equal(C.eatNoteDate(db, '29721', '2026-11-07', '2026-11-18').date, '2026-11-17');
+  // the red number not read: the next number of the booklet used last
+  assert.equal(C.eatNoteNoGuess(db, '2026-11-18'), '29724');
+  // a note for two places, and the part of the second from the last notes of each
+  assert.deepEqual(C.eatPlacesIn(db, 'Misundu and Luigi canteen'), ['MIN', 'LUI']);
   // older than 60 days: the day of the photo
   assert.equal(C.eatNoteDate(db, '29721', '2026-08-01', '2026-11-18').why, 'old');
   // beta 1.47: the reading kept with the note teaches the reader; usual quantities; meals guessed on a day without a count
@@ -821,6 +829,10 @@ console.log('core tests 1.14: all passed');
   const ex = C.eatReaderExamples(db, 2);
   assert.equal(ex.length, 1); assert.equal(ex[0].photo, 'PHOTOabcdefghij'); assert.deepEqual(ex[0].notes.map(x => x.note_number).sort(), ['29727', '29728']);
   assert.equal(C.eatReaderExamples(db, 2, 'PHOTOabcdefghij').length, 0);   // not the photo being read
+  assert.ok(ent('note', 'LUI', '2026-11-18', '', { no: '29730', q: { egg: 10 } }).ok);
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29731', q: { egg: 12 } }).ok);
+  const pg = C.eatPartGuess(db, 'MIN', 'LUI', 'egg', 22);   // Minsundu 7, 2 and 12 trays (7 on average), Luigi 10: 22 × 10/17
+  assert.deepEqual(pg, { n: 13, a: 7, b: 10 });
   db = keep;
 }
 {

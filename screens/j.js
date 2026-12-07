@@ -26,23 +26,28 @@ SCREENS.note = function () {
     card(pl.length > 3 ? selectField(L(dl ? 'Who is the note for?' : 'Centre'), 'ncen', (f.centre ? [] : [['', L('Choose')]]).concat(pl.map(function (c) { return [c.id, shown(c.name)]; })), f.centre, 'noteCentreSel')
       : choice(L(dl ? 'Who is the note for?' : 'Centre'), pl.map(function (c) { return { l: esc(shown(c.name)), on: c.id === f.centre, at: 'data-a="noteCentre" data-id="' + c.id + '"' }; }), { name: 'ncen' })) +
     card(h3(L('What is on the note')) + stock.map(function (it) { return qRow(it.id, foodName(it), it.unit, f.q[it.id], undefined, stepOf(it.unit)); }).join('') + noteOdd(db, f)) +
-    card(h3(L('A part for another place')) + small(L('When the note says, for example, "02 chickens for Chinika House". The quantities above stay the whole note.')) +
-      ((f.parts || []).length ? list(f.parts.map(function (pt, i) { return row('', esc(partsText(db, [pt])), '', '<button class="cyp-btn" data-a="partOff" data-i="' + i + '">Remove</button>'); }).join('')) : '') +
-      field(L('Place'), 'pto', '<select id="pto" class="cyp-input">' + others.map(function (c) { return '<option value="' + c.id + '">' + esc(shown(c.name)) + '</option>'; }).join('') + '</select>') +
-      field(L('Food of the part'), 'pit', '<select id="pit" class="cyp-input">' + stock.map(function (it) { return '<option value="' + it.id + '">' + esc(foodName(it)) + ' (' + esc(it.unit) + ')</option>'; }).join('') + '</select>') +
-      field(L('Quantity of the part'), 'pqt', '<input id="pqt" class="cyp-input num" type="text" inputmode="decimal">') +
-      btn(L('Add the part'), 'data-a="partAdd"')) +
+    /* beta 1.47 (Mauro, 7/12: "apart for another place non si capisce benissimo perché ogni tanto è già fillata"): closed until it is needed;
+       the place and the food start empty; once both are chosen, the quantity is estimated from the last notes of the two places */
+    fold('noteparts', L('A part for another place') + ((f.parts || []).length ? ': ' + esc(partsText(db, f.parts)) : ''), (f.parts || []).length ? '' : L('Only when the note says that some of it goes to another place.'),
+      small(L('When the note says, for example, "02 chickens for Chinika House", or is for two places. The quantities above stay the whole note.')) +
+      ((f.parts || []).length ? list(f.parts.map(function (pt, i) { return row('', esc(partsText(db, [pt])), pt.est ? L('Estimated from the last notes of the two places: check it.') : '', '<button class="cyp-btn" data-a="partOff" data-i="' + i + '">Remove</button>'); }).join('')) : '') +
+      field(L('Place'), 'pto', '<select id="pto" class="cyp-input" data-a-change="partPick"><option value="">' + L('Choose') + '</option>' + others.map(function (c) { return '<option value="' + c.id + '"' + (f.pto === c.id ? ' selected' : '') + '>' + esc(shown(c.name)) + '</option>'; }).join('') + '</select>') +
+      field(L('Food of the part'), 'pit', '<select id="pit" class="cyp-input" data-a-change="partPick"><option value="">' + L('Choose') + '</option>' + stock.filter(function (it) { return eatNum(f.q[it.id]) > 0; }).map(function (it) { return '<option value="' + it.id + '"' + (f.pit === it.id ? ' selected' : '') + '>' + esc(foodName(it)) + ' (' + esc(it.unit) + ')</option>'; }).join('') + '</select>') +
+      field(L('Quantity of the part'), 'pqt', '<input id="pqt" class="cyp-input num" type="text" inputmode="decimal" value="' + esc(f.pqt || '') + '">', f.pqtGuess ? L('Estimated from the last notes') + ' (' + esc(centreName(f.centre)) + ' ' + (f.pqtGuess.a == null ? '–' : f.pqtGuess.a) + ', ' + esc(centreName(f.pto)) + ' ' + (f.pqtGuess.b == null ? '–' : f.pqtGuess.b) + ' ' + L('on average') + '): ' + L('check it.') : '') +
+      btn(L('Add the part'), 'data-a="partAdd"'), true) +
     card(field(L('Remark on the note'), 'nrm', '<input id="nrm" class="cyp-input" type="text" data-f="remark" value="' + esc(f.remark) + '">', L('For two weeks, for Chinika House…')) +
       field(L('Received by'), 'nrc', '<input id="nrc" class="cyp-input" type="text" data-f="recv" value="' + esc(f.recv) + '">')) +
     btn(L('Save the note'), 'data-a="noteSave"', 'primary block') +
     (S.rd && S.rd.inbox && f.rdId === S.rd.id ? inboxDropBtn(f) : '') +
-    (f.orig ? btn(f.offAsk ? L('Press again to remove note ') + esc(f.orig) : L('Remove this note'), 'data-a="noteOff"', 'danger') : '');
+    (f.orig ? btn(L('Remove this note'), 'data-a="noteOff"', 'danger') : '');
 };
 /* beta 1.47: what was done with the date read on the photo, and a date before the note saved just before (a note written later) */
 function noteDateNote(db, f) {
   var out = '', sd = function (d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; };
-  if (f.dateWas && f.date && f.dateWas !== f.date) out += banner('warn', 'The photo seems to say ' + sd(f.dateWas) + (f.dateWhy === 'after' ? ', after the day of the photo' : ', too long ago') + ': the date was set to ' + sd(f.date) + '. Check it with the picture.');
-  else if (f.dateWhy === 'none' && S.rd && f.rdId === S.rd.id) out += banner('warn', 'The date could not be read: it was set to the day of the photo. Check it with the picture.');
+  var how = f.dateFrom === 'swap' ? ' (day and month swapped)' : (f.dateFrom === 'order' ? ' (one digit changed, to fall between the notes saved before and after this number)' : (f.dateFrom === 'next' ? ' (the date of note ' + esc(f.dateNear) + ', saved just after)' : ' (the day of the photo)'));
+  if (f.dateWas && f.date && f.dateWas !== f.date) out += banner('warn', 'The photo seems to say ' + sd(f.dateWas) + (f.dateWhy === 'after' ? ', after the day of the photo' : (f.dateWhy === 'order' ? ', long before the note saved just before' : ', too long ago')) + ': the date was set to ' + sd(f.date) + how + '. Check it with the picture.');
+  else if (f.dateWhy === 'none' && S.rd && f.rdId === S.rd.id) out += banner('warn', 'The date could not be read: it was set to ' + sd(f.date) + how + '. Check it with the picture.');
+  if (f.noGuess && f.no) out += banner('warn', 'The red number could not be read: ' + esc(f.no) + ' is the next number of the booklet used last. Check it with the picture.');
   var nr = f.no && f.date ? eatNoteNear(db, f.no) : null;
   if (nr && nr.prev && f.date < nr.prev.date) out += small('Note ' + esc(nr.prev.no) + ' is of ' + sd(nr.prev.date) + ': this date is earlier. Right if the note was written later (back dated); otherwise check it.');
   return out;
