@@ -1,6 +1,6 @@
 /* CYP EAT: the rules. The same text runs in the Google script (shared database), in the app (to show a change at once)
    and in the tests. Plain ES5 so it runs everywhere. */
-var EAT_VERSION = 'beta 1.46';
+var EAT_VERSION = 'beta 1.47';
 var EAT_MEALS = ['Breakfast', 'Lunch', 'Dinner'];
 /* the meals a centre can have now (20/11: breakfast is left out for now; old breakfast counts are still read) */
 var EAT_MEALS_ON = ['Lunch', 'Dinner'];
@@ -640,6 +640,31 @@ function eatNoteUntil(e) { var n = e && e.data ? e.data.days : null; return n ? 
 /* ---------- delivery notes (from the Self Reliance books) ---------- */
 function eatNoteNo(x) { var t = String(x == null ? '' : x).replace(/\D/g, ''); return t.length >= 1 && t.length <= 8 ? String(Number(t)) : ''; }
 function eatNote(db, no) { no = eatNoteNo(no); return no ? eatIndex(db)['note|' + no] || null : null; }
+/* beta 1.47 (comment of Mauro, 7/12: "improve ocr of dates"): the notes saved nearest to a number, a little before and a little after */
+function eatNoteNear(db, no) {
+  var n = Number(eatNoteNo(no)), out = { prev: null, next: null }; if (!n) return out;
+  for (var k = 1; k <= 30 && !(out.prev && out.next); k++) {
+    if (!out.prev && n - k > 0) { var a = eatNote(db, n - k); if (a && !a.data.off) out.prev = { no: String(n - k), date: a.date }; }
+    if (!out.next) { var b = eatNote(db, n + k); if (b && !b.data.off) out.next = { no: String(n + k), date: b.date }; }
+  }
+  return out;
+}
+/* The date read on a note, checked with the day the photo was taken (shot). The clerk writes day/month/year by hand: 02 and 08 look
+   alike. A note is written on the day of the delivery or later (a note written later carries an earlier date: "back dated"), never
+   before: a date after the photo is wrong. Then the day and the month swapped are tried, else the day of the photo is taken.
+   { date, was: the date read when it was changed, why: 'after' | 'old' | 'none' } */
+function eatNoteDate(db, no, read, shot) {
+  var ok = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d || '') && !isNaN(Date.parse(d + 'T12:00:00Z')) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d && d <= shot && d >= eatAddDays(shot, -60); };
+  if (ok(read)) return { date: read, was: '', why: '' };
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(read || ''), sw = m && Number(m[3]) <= 12 ? m[1] + '-' + m[3] + '-' + m[2] : '';
+  var why = !read ? 'none' : (read > shot ? 'after' : 'old');
+  if (sw && sw !== read && ok(sw)) {
+    /* the swapped date must also fit the numbers around: not before the note saved just before by more than a week */
+    var nr = eatNoteNear(db, no);
+    if (!nr.prev || sw >= eatAddDays(nr.prev.date, -7)) return { date: sw, was: read, why: why };
+  }
+  return { date: shot, was: read || '', why: why };
+}
 /* notes with a date from..to (both included), not removed, by date then number */
 /* A note can say that a part is for another place ("02 chickens for Chinika House"): data.parts = [{ to, name, q }].
    The quantities on the note are the whole delivery; the part is taken off the note's centre and counted for the other place. */
@@ -1083,4 +1108,4 @@ function eatHandle(req, store) {
   for (i = 0; i < db.comments.length; i++) if (db.comments[i].rev > since && (mode === 'admin')) out.comments.push(db.comments[i]);
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { eatNotePrompt: eatNotePrompt, eatNoteFacts: eatNoteFacts, eatNoteNow: eatNoteNow, eatValid: eatValid, eatFixedDay: eatFixedDay, eatCountedDay: eatCountedDay, eatUnacc: eatUnacc, eatUsage: eatUsage, EAT_ALT: EAT_ALT, EAT_OTHER: EAT_OTHER, eatDinLeft: eatDinLeft, eatPortionSize: eatPortionSize, eatPlanRead: eatPlanRead, eatPlanDay: eatPlanDay, eatPlanCheck: eatPlanCheck, eatPlanOthers: eatPlanOthers, eatNewDb: eatNewDb, eatApply: eatApply, eatHandle: eatHandle, eatMealUse: eatMealUse, eatNote: eatNote, eatNotes: eatNotes, eatNoteGaps: eatNoteGaps, eatNoteNo: eatNoteNo, eatUpgrade: eatUpgrade, eatConv: eatConv, eatStock: eatStock, eatWeekCheck: eatWeekCheck, eatFixed: eatFixed, EAT_MEALS_ON: EAT_MEALS_ON, EAT_PACKS: EAT_PACKS, eatPlaceMatch: eatPlaceMatch, eatNoteQ: eatNoteQ, eatNoteHas: eatNoteHas, eatPlates: eatPlates, eatCanteens: eatCanteens, eatPlaces: eatPlaces, eatDayUse: eatDayUse, eatDayMenu: eatDayMenu, eatDayRows: eatDayRows, eatUsesOfDay: eatUsesOfDay, eatNum: eatNum, eatLeft: eatLeft, eatWeekCount: eatWeekCount, eatNoteUntil: eatNoteUntil, eatPerPlate: eatPerPlate, eatBaseOf: eatBaseOf, eatAccount: eatAccount, eatShortBig: eatShortBig, eatUnaccBig: eatUnaccBig, EAT_TOL: EAT_TOL, eatRows: eatRows, eatMenuOf: eatMenuOf, eatGet: eatGet, eatKey: eatKey, eatMonday: eatMonday, eatAddDays: eatAddDays, eatToday: eatToday, eatWeekday: eatWeekday, EAT_VERSION: EAT_VERSION };
+if (typeof module !== 'undefined') module.exports = { eatNotePrompt: eatNotePrompt, eatNoteFacts: eatNoteFacts, eatNoteNow: eatNoteNow, eatValid: eatValid, eatFixedDay: eatFixedDay, eatCountedDay: eatCountedDay, eatUnacc: eatUnacc, eatUsage: eatUsage, EAT_ALT: EAT_ALT, EAT_OTHER: EAT_OTHER, eatDinLeft: eatDinLeft, eatPortionSize: eatPortionSize, eatPlanRead: eatPlanRead, eatPlanDay: eatPlanDay, eatPlanCheck: eatPlanCheck, eatPlanOthers: eatPlanOthers, eatNewDb: eatNewDb, eatApply: eatApply, eatHandle: eatHandle, eatMealUse: eatMealUse, eatNote: eatNote, eatNoteNear: eatNoteNear, eatNoteDate: eatNoteDate, eatNotes: eatNotes, eatNoteGaps: eatNoteGaps, eatNoteNo: eatNoteNo, eatUpgrade: eatUpgrade, eatConv: eatConv, eatStock: eatStock, eatWeekCheck: eatWeekCheck, eatFixed: eatFixed, EAT_MEALS_ON: EAT_MEALS_ON, EAT_PACKS: EAT_PACKS, eatPlaceMatch: eatPlaceMatch, eatNoteQ: eatNoteQ, eatNoteHas: eatNoteHas, eatPlates: eatPlates, eatCanteens: eatCanteens, eatPlaces: eatPlaces, eatDayUse: eatDayUse, eatDayMenu: eatDayMenu, eatDayRows: eatDayRows, eatUsesOfDay: eatUsesOfDay, eatNum: eatNum, eatLeft: eatLeft, eatWeekCount: eatWeekCount, eatNoteUntil: eatNoteUntil, eatPerPlate: eatPerPlate, eatBaseOf: eatBaseOf, eatAccount: eatAccount, eatShortBig: eatShortBig, eatUnaccBig: eatUnaccBig, EAT_TOL: EAT_TOL, eatRows: eatRows, eatMenuOf: eatMenuOf, eatGet: eatGet, eatKey: eatKey, eatMonday: eatMonday, eatAddDays: eatAddDays, eatToday: eatToday, eatWeekday: eatWeekday, EAT_VERSION: EAT_VERSION };

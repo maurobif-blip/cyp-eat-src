@@ -780,4 +780,27 @@ console.log('core tests 1.14: all passed');
   // the account of the week has no field of the old staff check any more
   assert.equal(C.eatAccount(d3, 'NKW', '2026-11-23', '2026-11-28').staffMiss, undefined);
 }
+// beta 1.47: the date read on a delivery note, checked with the day of the photo (29721: "08/12" on a photo of 2/12)
+{
+  const keep = db; db = C.eatNewDb(); now = '2026-11-19T08:00:00Z';
+  assert.ok(ent('note', 'MIN', '2026-11-16', '', { no: '29720', q: { chk: 18 } }).ok);
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29723', q: { prk: 30 } }).ok);
+  const nr = C.eatNoteNear(db, '29721');
+  assert.deepEqual([nr.prev.no, nr.next.no], ['29720', '29723']);
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-18', '2026-11-18'), { date: '2026-11-18', was: '', why: '' });
+  // a date after the photo: the day of the photo
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-11-28', '2026-11-18'), { date: '2026-11-18', was: '2026-11-28', why: 'after' });
+  // a back dated note stays as written
+  assert.equal(C.eatNoteDate(db, '29722', '2026-11-10', '2026-11-18').date, '2026-11-10');
+  // day and month swapped: 12/11 written, read as 2026-12-11 on a photo of 18/11: 2026-11-12
+  assert.deepEqual(C.eatNoteDate(db, '29721', '2026-12-11', '2026-11-18'), { date: '2026-11-12', was: '2026-12-11', why: 'after' });
+  // the swap too far before the note saved just before: the day of the photo
+  assert.equal(C.eatNoteDate(db, '29721', '2026-12-01', '2026-11-18').date, '2026-11-18');
+  // nothing read, or not a date
+  assert.deepEqual(C.eatNoteDate(db, '29721', '', '2026-11-18'), { date: '2026-11-18', was: '', why: 'none' });
+  assert.equal(C.eatNoteDate(db, '29721', '2026-02-30', '2026-11-18').date, '2026-11-18');
+  // older than 60 days: the day of the photo
+  assert.equal(C.eatNoteDate(db, '29721', '2026-08-01', '2026-11-18').why, 'old');
+  db = keep;
+}
 console.log('core tests 1.23: all passed');

@@ -7,7 +7,7 @@ let answers = [];
 const g = {
   PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null) }) },
   UrlFetchApp: { fetch: (url, o) => { calls.push({ url, body: JSON.parse(o.payload) }); const a = answers.shift(); return { getResponseCode: () => a.code, getContentText: () => a.text }; } },
-  Utilities: {}, DriveApp: {}, SpreadsheetApp: {}, LockService: {}, ScriptApp: {}, CacheService: {}, Logger: { log: () => {} }, ContentService: {}
+  Utilities: { formatDate: (d) => d.toISOString().slice(0, 10) }, DriveApp: {}, SpreadsheetApp: {}, LockService: {}, ScriptApp: {}, CacheService: {}, Logger: { log: () => {} }, ContentService: {}
 };
 vm.createContext(g); vm.runInContext(code, g);
 const db = g.eatNewDb();
@@ -17,6 +17,9 @@ const note = (no, q, at) => ({ type: 'note', centre: 'LUI', date: at.slice(0, 10
 assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '06', item: 'egg', quantity: 36 }, { written: '03 ', item: 'mm', quantity: 63 }], db))), { egg: 6, mm: 3 });
 assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '30', item: 'egg', quantity: 1 }], db))), { egg: 1 });   // "30 EGGS": one tray
 assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '180', item: 'egg', quantity: 6 }, { item: 'chk', quantity: 2 }], db))), { egg: 6, chk: 2 });
+
+// 1b. beta 1.47: the prompt gives the day the photo was taken, and says a note is never dated after it
+assert.ok(/The photo was taken on 2026-12-02: a note is dated that day or earlier, never after/.test(g.readerPrompt_(db, '2026-12-02T10:00:00Z')));
 
 // 2. the booklets: the last number and the food of each, from the notes saved before the time, without the note itself
 db.entries = [note(28314, { mm: 10 }, '2026-11-20T08:00:00Z'), note(28316, { mm: 2 }, '2026-11-26T08:00:00Z'), note(28317, { mm: 3 }, '2026-11-27T08:00:00Z'),

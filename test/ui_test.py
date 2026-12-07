@@ -935,9 +935,16 @@ with sync_playwright() as pw:
     # the office (here the Notes page of the Deliveries access): the photos to check, one at a time
     p.evaluate("go('deliver')"); p.wait_for_timeout(1200)
     dayOpen(p); t = body(p); assert '3 photos to check' in t and 'Check the next photo' in t, t[:700]
+    assert 'All the photos to check (3)' in t and p.locator('[data-a="inboxPick"]').count() == 3, t[:900]   # beta 1.47: browse the photos
     tapt(p, 'Check the next photo'); p.wait_for_timeout(1500)
     dayOpen(p); t = body(p); assert 'New delivery note' in t and 'check every number with the picture' in t and 'Picture taken on' in t and p.input_value('#nno') == '28301' and p.input_value('#q_mm') == '12' and p.locator('main img.photo.rdimg.rdbig').count() == 1, t[:700]
     shot(p, '37_check_photo')
+    # beta 1.47: Previous and Next on the photo
+    assert 'Photo 1 of 3' in body(p)
+    p.locator('[data-a="inboxStep"][data-d="1"]').first.click(); p.wait_for_timeout(1500); assert 'Photo 2 of 3' in body(p), body(p)[:600]
+    p.locator('[data-a="inboxStep"][data-d="-1"]').first.click(); p.wait_for_timeout(1500); assert 'Photo 1 of 3' in body(p) and p.input_value('#nno') == '28301'
+    p.locator('[data-a="inboxStep"][data-d="-1"]').first.click(); p.wait_for_timeout(1500); assert 'Photo 3 of 3' in body(p)
+    p.locator('[data-a="inboxStep"][data-d="1"]').first.click(); p.wait_for_timeout(1500); assert 'Photo 1 of 3' in body(p) and p.input_value('#nno') == '28301'
     p.fill('#nno', '28340'); tapt(p, 'Save the note'); p.wait_for_timeout(1500)
     dayOpen(p); t = body(p); assert 'Saved: delivery note 28340' in t and '2 photos to check' in t, t[:700]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); n = [e for e in db['entries'] if e['type'] == 'note' and not e.get('del') and e['data']['no'] == '28340'][0]

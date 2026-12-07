@@ -165,7 +165,7 @@ function store_() {
 var PHOTO_DIR = 'CYP EAT delivery photos';
 function photoFolder_() { var f = folder_(), it = f.getFoldersByName(PHOTO_DIR); return it.hasNext() ? it.next() : f.createFolder(PHOTO_DIR); }
 function readerOn_() { return !!props_().getProperty('geminiKey'); }
-function readerPrompt_(db) {
+function readerPrompt_(db, shot) {
   var places = eatPlaces(db).map(function (c) { return c.name; }).join('; ');
   var items = db.items.map(function (it) { return it.id + ' = ' + it.name + ' (in ' + it.unit + ')'; }).join('; ');
   return 'You read a photo of a paper delivery note of Self Reliance, the farm and butchery of the Pope John XXIII Association in Ndola, Zambia. ' +
@@ -179,6 +179,7 @@ function readerPrompt_(db) {
     'then "items" keeps the whole quantity of the line (26 chickens) and "for_others" has the part (2 chickens for Chinika House). Otherwise leave it empty. ' +
     'Item ids: ' + items + '. Give each quantity in the unit in brackets: mealie meal in bags (packs or bags of mealie meal are bags), eggs in trays, chickens as whole chickens, pork and fish in kg. ' +
     'The clerk writes small quantities with a leading zero: 06 is six, 03 is three, 02 is two; the 0 is never another digit. Halves and quarters as 0.5 and 0.25. Dates are written day/month/year; the year is 20' + new Date().getFullYear().toString().slice(2) + ' if not written. ' +
+    (shot ? 'The photo was taken on ' + Utilities.formatDate(new Date(shot), 'Africa/Lusaka', 'EEEE d MMMM yyyy') + ': a note is dated that day or earlier, never after. Read the day digit by digit: 02 and 08, 01 and 07 look alike in this handwriting; choose the one that is not after the day of the photo. ' : '') +
     'If a note is empty, cut, or its number or quantities cannot be read, set its "readable" to false. If the photo shows no delivery note, return {"notes": []}.';
 }
 /* beta 1.19: two readers, measured on the notes already saved (readerTestFast, readerTestGood, 30/11/2026).
@@ -228,8 +229,8 @@ function bookletFood_(n, db, before, skip) {
   n.q = q; n.remark = eatText((n.remark ? n.remark + ' · ' : '') + 'Read as ' + (was ? was.name : ids[0]) + '; this booklet carries only ' + it.name + ': check the food.', 200);
   return n;
 }
-function readCall_(img, db, cfg, before, skip) {
-  var text = readerPrompt_(db), bks = cfg.prior ? booklets_(db, before, skip) : [];
+function readCall_(img, db, cfg, before, skip, shot) {
+  var text = readerPrompt_(db, shot || before || new Date().toISOString()), bks = cfg.prior ? booklets_(db, before, skip) : [];
   if (bks.length) text += ' The booklets in use, each with the last note number saved and the food its notes carry: ' + bks.join('; ') + '. A new note usually has a number a little after one of these and carries the same food as the other notes of its booklet. Read each digit and each item carefully; where the writing is not clear, take the number and the food of its booklet.';
   var r = gemini_(text, img, cfg); if (!r.ok) return r;
   var notes = (r.json.notes || (r.json.note_number !== undefined ? [r.json] : [])).map(function (n) { return bookletFood_(readOne_(n, db), db, before, skip); });
@@ -256,11 +257,11 @@ function gemini_(text, img, cfg) {
   return { ok: false, error: busy ? 'reader_busy' : 'reader', detail: last };
 }
 /* have: the id of the photo when it is already on Drive (a photo to check): it is not saved again */
-function readNote_(img, db, have) {
+function readNote_(img, db, have, shot) {
   var key = props_().getProperty('geminiKey'); if (!key) return { ok: false, error: 'no_reader' };
   var name = 'delivery-' + Utilities.formatDate(new Date(), 'Africa/Lusaka', 'yyyy-MM-dd_HHmmss') + '.jpg';
   var file = have ? { getId: function () { return have; } } : photoFolder_().createFile(Utilities.newBlob(Utilities.base64Decode(img), 'image/jpeg', name));
-  var r = readCall_(img, db, readCfg_());
+  var r = readCall_(img, db, readCfg_(), undefined, undefined, shot);
   if (!r.ok) return { ok: false, error: r.error, detail: r.detail, photo: file.getId() };
   return { ok: true, photo: file.getId(), reads: r.notes, read: r.notes[0] || { clear: false, no: '', date: '', centre: '', q: {} }, model: r.model };
 }
@@ -335,7 +336,7 @@ var inbox_ = {
     var f = inboxFile_(id); if (!f) return { ok: false, error: 'nofile' };
     var img = Utilities.base64Encode(f.getBlob().getBytes()), m = inboxMeta_(f), why = '';
     if (!m.reads) {
-      var r = readerOn_() ? readNote_(img, db, id) : { ok: false, error: 'no_reader' };
+      var r = readerOn_() ? readNote_(img, db, id, m.at || f.getDateCreated().toISOString()) : { ok: false, error: 'no_reader' };
       if (r.ok) { m.reads = r.reads || []; m.fast = r.model; try { f.setDescription(JSON.stringify(m)); } catch (e) {} } else why = r.error || 'reader';
     }
     return { ok: true, photo: id, image: img, at: m.at || '', reads: m.reads || [], why: why };
@@ -393,6 +394,7 @@ function readPlanPrompt_(db) {
     'Item ids: ' + items + '. Give each quantity in the unit in brackets: eggs in trays (30 eggs a tray), mealie meal in bags (packs of mealie meal are bags), chickens as whole chickens, pork and fish in kg, mealie meal in bags. ' +
     'Give the total of the day for each item: when a total is written ("Tot", "Total"), give that number exactly; otherwise add up the lines. A balance or a remainder carried from another day is already counted in the total: never add it again. Leave out an item with no quantity. ' +
     'Pieces of pork or a number of people are not quantities. Dates are written day/month/year; the year is 20' + new Date().getFullYear().toString().slice(2) + ' if not written. ' +
+    (shot ? 'The photo was taken on ' + Utilities.formatDate(new Date(shot), 'Africa/Lusaka', 'EEEE d MMMM yyyy') + ': a note is dated that day or earlier, never after. Read the day digit by digit: 02 and 08, 01 and 07 look alike in this handwriting; choose the one that is not after the day of the photo. ' : '') +
     'If the photo shows no plan, or it cannot be read, set "readable" to false.';
 }
 function readPlan_(img, db) {

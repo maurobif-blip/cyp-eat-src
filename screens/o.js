@@ -534,12 +534,29 @@ function inboxCard() {
   var n = inboxCount(); if (!n) return '';
   return '<div class="cyp-card cyp-card--stack" data-inbox="' + n + '">' + h3(plural(n, 'photo', 'photos') + ' to check') +
     '<p>Pictures of delivery notes taken on a phone. Open each one, check the numbers with the picture and save the note.</p>' +
-    btn(S.inboxOpen ? 'Opening the photo…' : 'Check the next photo', 'data-a="inboxNext"', 'primary block', 'camera') + '</div>';
+    btn(S.inboxOpen ? 'Opening the photo…' : 'Check the next photo', 'data-a="inboxNext"', 'primary block', 'camera') + inboxList() + '</div>';
 }
 var RDWHY = { no_reader: 'the photo reader is not set up', reader_busy: 'the photo reader is busy', reader_key: 'the key of the photo reader is wrong' };
-A.inboxNext = function () {
-  if (S.inboxOpen) return;
-  var it = inboxLeft()[0]; if (!it) { inboxLoad(true); return; }
+/* beta 1.47 (comments of Mauro, 7/12: "give me possibility to see next photo", "devo poter sfogliare le foto ricevute"): the photos to
+   check can be browsed: Previous and Next on the photo, and the list of all of them on the page of the delivery notes */
+function inboxAt() { var L = inboxLeft(), rd = S.rd; for (var i = 0; i < L.length; i++) if (rd && rd.inbox === L[i].photo) return i; return -1; }
+A.inboxNext = function () { var L = inboxLeft(); if (!L.length) { inboxLoad(true); return; } inboxOpen(L[0]); };
+A.inboxStep = function (el) {
+  var L = inboxLeft(), i = inboxAt(), d = Number(el.getAttribute('data-d')) || 1; if (!L.length) return;
+  inboxOpen(L[i < 0 ? 0 : (i + d + L.length) % L.length]);
+};
+A.inboxPick = function (el) { var p = el.getAttribute('data-p'), it = inboxLeft().filter(function (x) { return x.photo === p; })[0]; if (it) inboxOpen(it); };
+function inboxShot(x) { var t = new Date(Date.parse(x.at) + 2 * 3600000).toISOString(); return dayName(t.slice(0, 10)) + ', ' + t.slice(11, 16); }
+function inboxList() {
+  var L = inboxLeft(); if (L.length < 2) return '';
+  return fold('inboxall', 'All the photos to check (' + L.length + ')', 'Tap one to open it.', list(L.slice().reverse().map(function (x) {
+    return '<button type="button" class="cyp-row inboxrow" data-a="inboxPick" data-p="' + esc(x.photo) + '">' +
+      '<img class="inboxthumb" loading="lazy" alt="" src="https://drive.google.com/thumbnail?id=' + encodeURIComponent(x.photo) + '&amp;sz=w240" onerror="this.style.display=\'none\'">' +
+      '<span class="cyp-row__main">Photo of ' + esc(inboxShot(x)) + '</span></button>';
+  }).join('')));
+}
+function inboxOpen(it) {
+  if (S.inboxOpen || !it) return;
   S.inboxOpen = true; S.notice = ''; S.good = ''; S.keepScroll = true; render();
   post({ action: 'inbox_read', mode: S.sess.mode, cred: S.sess.cred, photo: it.photo }, 120000).then(function (res) {
     S.inboxOpen = false;
@@ -551,8 +568,7 @@ A.inboxNext = function () {
     var rd = S.rd = { img: 'data:image/jpeg;base64,' + res.image, data: res.image, state: reads.length ? 'read' : 'failed', why: reads.length ? '' : (RDWHY[res.why] || (res.why ? 'the photo reader gave an error' : 'the photo is not clear')),
       reads: reads, t0: Date.now(), id: uid(), i: 0, saved: [], photo: res.photo, inbox: res.photo, at: res.at || '' };
     S.dv = { step: 'start' }; S.dvBack = null; S.notePre = null; S.noteNo = ''; go('note'); S.f.rdId = rd.id; S.f.photo = rd.photo;
-    /* a note without a date that can be read: the day the picture was taken */
-    if (rd.at && !(reads[0] && reads[0].date)) S.f.date = eatToday(rd.at);
+    if (!reads.length && rd.at) S.f.date = eatToday(rd.at);
     rdApply(rd);
   })['catch'](function () { S.inboxOpen = false; S.notice = 'The photo could not be opened. Try again.'; render(); });
 };
@@ -652,7 +668,9 @@ function rdApply(rd) {
 /* what the photo says goes only where the form is still empty: what the person wrote stays */
 function rdFill(f, r) {
   if (!f.no && r.no) f.no = String(r.no);
-  if (r.date && r.date <= todayStr() && (!f.date || f.date === todayStr())) f.date = r.date;
+  /* beta 1.47: the date read is checked with the day the photo was taken */
+  var shot = S.rd && S.rd.at ? eatToday(S.rd.at) : todayStr(), nd = eatNoteDate(view(), r.no || f.no, r.date || '', shot);
+  if (!f.date || f.date === todayStr() || f.date === shot) { f.date = nd.date; f.dateWas = nd.was; f.dateWhy = nd.why; }
   if ((!f.centre || (f.centreDef && f.centre === f.centreDef)) && r.centre) { f.centre = r.centre; f.centreDef = ''; }
   var anyq = false; for (var k in (f.q || {})) if (eatNum(f.q[k]) != null) anyq = true;
   if (!anyq && r.q) f.q = JSON.parse(JSON.stringify(r.q));
@@ -662,7 +680,11 @@ function rdFill(f, r) {
 }
 function rdBox(f) {
   var rd = S.rd; if (!rd || f.rdId !== rd.id) return '';
-  var img = '<img class="photo rdimg' + (rd.inbox ? ' rdbig' : '') + '" src="' + rd.img + '" alt="The photo of the delivery note">' + (rd.inbox && rd.at ? small('Picture taken on ' + dayName(eatToday(rd.at)) + '.') : '');
+  var nl = rd.inbox ? inboxLeft().length : 0;
+  var img = '<img class="photo rdimg' + (rd.inbox ? ' rdbig' : '') + '" src="' + rd.img + '" alt="The photo of the delivery note">' + (rd.inbox && rd.at ? small('Picture taken on ' + dayName(eatToday(rd.at)) + '.') : '') +
+    (rd.inbox && nl > 1 ? '<div class="inboxnav">' + btn('Previous', 'data-a="inboxStep" data-d="-1"' + (S.inboxOpen ? ' disabled' : '')) +
+      '<span class="small num">' + (S.inboxOpen ? 'Opening…' : 'Photo ' + (inboxAt() + 1) + ' of ' + nl) + '</span>' +
+      btn('Next', 'data-a="inboxStep" data-d="1"' + (S.inboxOpen ? ' disabled' : '')) + '</div>' : '');
   if (rd.state === 'reading') return img + '<p role="status" class="small">Reading the photo… <strong class="num" id="rdsec">' + Math.round((Date.now() - rd.t0) / 1000) + '</strong> s. You can write the note meanwhile.</p>';
   if (rd.state === 'offline') return img + banner('warn', 'No internet: write the note by hand. The photo is not sent.');
   if (rd.state === 'failed') return img + banner('warn', 'The photo could not be read (' + esc(rd.why) + '). Write the note here' + (rd.photo ? ': the photo is kept with it.' : '.'));
