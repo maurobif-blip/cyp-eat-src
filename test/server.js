@@ -30,10 +30,11 @@ const store = { key: () => 'testkey', now: () => nowOverride || new Date().toISO
 store.inbox = {
   put: (id, img, at) => { const k = 'inboxphoto_' + id; if (inbox[k]) return { ok: true, photo: k, again: true }; inbox[k] = { img, at, done: false, puts: 0 }; inbox[k].puts++; return { ok: true, photo: k }; },
   list: () => Object.keys(inbox).filter(k => !inbox[k].done).map(k => ({ photo: k, at: inbox[k].at })).sort((x, y) => x.at < y.at ? -1 : 1),
-  read: (k, db) => {
+  read: (k, db, part) => {
     const x = inbox[k]; if (!x || x.done) return { ok: false, error: 'nofile' }; let why = '';
+    if (part === 'image') { x.imageN = (x.imageN || 0) + 1; return { ok: true, photo: k, image: x.img, at: x.at, reads: x.reads || [], read: !!x.reads }; }
     if (!x.reads) { const r = readerKey ? store.read(x.img, db) : { ok: false, error: 'no_reader' }; if (r.ok) { x.reads = r.reads || [r.read]; x.readN = (x.readN || 0) + 1; } else why = r.error; }
-    return { ok: true, photo: k, image: x.img, at: x.at, reads: x.reads || [], why };
+    return part === 'reads' ? { ok: true, photo: k, at: x.at, reads: x.reads || [], why, read: !!x.reads } : { ok: true, photo: k, image: x.img, at: x.at, reads: x.reads || [], why };
   },
   done: (k, discard) => { if (!inbox[k] || inbox[k].done) return { ok: true, gone: true }; inbox[k].done = true; inbox[k].discarded = !!discard; return { ok: true }; }
 };

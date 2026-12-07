@@ -346,14 +346,18 @@ var inbox_ = {
     out.sort(function (x, y) { return x.at < y.at ? -1 : (x.at > y.at ? 1 : 0); });
     return out;
   },
-  read: function (id, db) {
+  /* beta 1.48 (Mauro, 7/12: "why it takes so long to open a photo"): part 'image' gives the photo at once, with a reading already kept;
+     part 'reads' reads it (when not read yet) and gives only the reading; no part: both, as before */
+  read: function (id, db, part) {
     var f = inboxFile_(id); if (!f) return { ok: false, error: 'nofile' };
-    var img = Utilities.base64Encode(f.getBlob().getBytes()), m = inboxMeta_(f), why = '';
+    var m = inboxMeta_(f), why = '';
+    if (part === 'image') return { ok: true, photo: id, image: Utilities.base64Encode(f.getBlob().getBytes()), at: m.at || '', reads: m.reads || [], read: !!m.reads };
+    var img = Utilities.base64Encode(f.getBlob().getBytes());
     if (!m.reads) {
       var r = readerOn_() ? readNote_(img, db, id, m.at || f.getDateCreated().toISOString()) : { ok: false, error: 'no_reader' };
       if (r.ok) { m.reads = r.reads || []; m.fast = r.model; try { f.setDescription(JSON.stringify(m)); } catch (e) {} } else why = r.error || 'reader';
     }
-    return { ok: true, photo: id, image: img, at: m.at || '', reads: m.reads || [], why: why };
+    return part === 'reads' ? { ok: true, photo: id, at: m.at || '', reads: m.reads || [], why: why, read: !!m.reads } : { ok: true, photo: id, image: img, at: m.at || '', reads: m.reads || [], why: why };
   },
   done: function (id, discard) {
     var f = inboxFile_(id); if (!f) return { ok: true, gone: true };

@@ -664,6 +664,10 @@ with sync_playwright() as pw:
     two = p.evaluate("(() => { S.noteNo = ''; go('note'); var rd = S.rd = { img: '', data: '', state: 'read', reads: [{ clear: true, no: '', date: '', centre: 'MIN', placeText: 'Misundu and Luigi canteen', q: { egg: 22 } }], t0: Date.now(), id: 'rdt2', i: 0, saved: [], photo: '', inbox: '' }; S.f.rdId = 'rdt2'; rdApply(rd); var r = { c: S.f.centre, parts: S.f.parts, no: S.f.no, guess: S.f.noGuess, txt: document.querySelector('main').innerText }; S.rd = null; go('overview'); return r; })()")
     assert two['c'] == 'MIN' and len(two['parts']) == 1 and two['parts'][0]['to'] == 'LUI' and 0 < two['parts'][0]['q']['egg'] < 22 and two['parts'][0]['est'], two
     assert two['guess'] and two['no'] and 'The red number could not be read' in two['txt'] and 'A part for another place: ' in two['txt'], two
+    # beta 1.48: the next note cut at the edge of the photo (no place, no quantities) is left out when the other note has quantities
+    rk = p.evaluate("rdKeep([{ no: '29724', centre: '', q: {} }, { no: '29723', centre: 'MIN', q: { prk: 30 } }])")
+    assert [r['no'] for r in rk['reads']] == ['29723'] and rk['cut'] == ['29724'], rk
+    assert [r['no'] for r in p.evaluate("rdKeep([{ no: '29724', centre: 'NKW', q: {} }])")['reads']] == ['29724']   # alone: kept, to write by hand
     # the canteen page: its days, the menu of the week and the fridge
     p.locator('a.ovc[data-id="MIN"]').click(); p.wait_for_timeout(300)
     assert 'comments of the days' in body(p).lower() and 'Not enough food for 144 people' in body(p)
