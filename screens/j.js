@@ -2,7 +2,8 @@ SCREENS.deliveries = function () {
   var db = view(), mon = S.week, notes = eatNotes(db, mon, eatAddDays(mon, 6)), gaps = eatNoteGaps(db);
   var out = (S.sess.mode === 'admin' ? backBtn('overview', 'Overview') : weekLink()) + title('Delivery notes') + '<p class="muted">Copy the delivery notes of Self Reliance, one by one, once a week.</p>' + weekBar() +
     btn('Add a delivery note', 'data-a="noteNew"', 'primary block') + inboxCard();
-  if (gaps.length) out += banner('danger', 'Numbers not saved: ' + gapsText(gaps) + '. Check the book.');
+  /* beta 1.47 (Mauro, 7/12: "quelle che mi segnali come mancanti non le capisco") */
+  if (gaps.length) out += banner('danger', 'Missing notes: ' + gapsText(gaps) + '. The notes before and after these numbers are saved, these are not. Find them in the booklet and save them, or ask for a photo. A note torn or cancelled on paper: write it in a comment.');
   var any = false;
   places(db).forEach(function (c) {
     var ns = notes.filter(function (n) { return eatNoteHas(n, c.id); }); if (!ns.length) return; any = true;

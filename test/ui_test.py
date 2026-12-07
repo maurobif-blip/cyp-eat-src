@@ -126,12 +126,12 @@ with sync_playwright() as pw:
     shot(p, '08a_note'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
     dayOpen(p); t = body(p); assert 'for 3 days' not in t and 'how long' not in t and 'Note 28587 saved.' in t and 'No. 28587' in t and 'Chicken 48 chickens' in t, t[:600]
     tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '15'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
-    dayOpen(p); t = body(p); assert 'Numbers not saved: 28588–28589' in t, t[:600]
+    dayOpen(p); t = body(p); assert 'Missing notes: 28588–28589' in t, t[:600]
     tapt(p, 'Add a delivery note'); p.fill('#nno', '28590'); pick(p, '#ncen', 'NKW'); p.fill('#q_egg', '16'); tapt(p, 'Save the note')
     assert 'already saved' in body(p); tapt(p, 'Save the note'); p.wait_for_timeout(300)
     assert 'Eggs 16 trays' in body(p) and 'Eggs 15 trays' not in body(p)
     p.locator('[data-a="noteOpen"][data-no="28590"]').click(); p.fill('#nno', '28588'); tapt(p, 'Save the note'); p.wait_for_timeout(300)
-    dayOpen(p); t = body(p); assert 'No. 28588' in t and 'No. 28590' not in t and 'Numbers not saved: 28589' in t, t[:600]
+    dayOpen(p); t = body(p); assert 'No. 28588' in t and 'No. 28590' not in t and 'Missing notes: 28589' in t, t[:600]
     shot(p, '08b_deliveries')
     p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
     signout(p)
