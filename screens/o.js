@@ -25,7 +25,13 @@ function ovDayBody(db, c, a, d) {
     ['Menu', esc(dayMenuText(db, dm)) + (dm.saved ? '' : ' <span class="muted">(menu of the week, not written that day)</span>') + (dm.cook ? ' · head cook ' + esc(dm.cook) : '')],
     ['Food taken out', sk && sk.data.on ? 'Marked as not counted' : (b ? esc(qtyLine(db, b.data.q, b.data.u)) || '–' : 'Not counted')],
     ['Portions by meal', esc(meals.join(' · '))]];
+  var gm = eatGuessMeals(db, c.id, d); if (gm) kv.push(['Meals, about', '<strong class="num">' + gm.n + '</strong> (not counted) ' + small(guessWhy(db, gm))]);
   return head + card('<dl class="cyp-kv">' + kv.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' + (sk && sk.data.on ? '' : dayFacts(db, c.id, d, true)), 'data-ovday');
+}
+/* beta 1.47: how the meals of a day without a count were guessed */
+function guessWhy(db, gm) {
+  if (gm.from === 'pieces') return 'From the pieces the cook wrote, less the portions left.';
+  return 'From the food taken out: ' + gm.by.map(function (b) { var it = eatItem(db, b.id), un = it ? (it.use || it.unit) : ''; var nm = it ? it.name.toLowerCase() : b.id; return nf2(b.v) + ' ' + esc(un) + (String(un).toLowerCase() === nm ? '' : ' of ' + esc(nm)) + ', ' + nf2(b.per) + ' ' + esc(un) + ' a portion in the 4 weeks before'; }).join('; ') + '.';
 }
 /* beta 1.30 (Mauro, 1/12: "che si aprano più schermate, e quindi vai avanti e indietro"): a canteen and a day of a canteen are pages of their own,
    with Back (and the Back of the phone) to the page before */
@@ -35,6 +41,9 @@ SCREENS.ovcentre = function () {
   var cs = canteens(db), wide = WIDE.matches, a = eatAccount(db, c.id, S.week, todayStr());
   var drows = a.days.map(function (x) { return [dayName(x.date), DAYST[x.st][0] ? (x.st === 'done' ? tag('ok', 'Done') : (x.st === 'none' || x.st === 'part' ? tag('', DAYST[x.st][0]) : DAYST[x.st][0])) : '', x.eaten == null ? '–' : nf(x.eaten), x.plan == null ? '–' : nf(x.plan), x.cooked == null ? '–' : nf(x.cooked) + (x.why ? ' (' + esc(x.why) + ')' : ''), x.left == null ? '–' : nf(x.left), x.unacc == null ? '–' : (x.unacc ? (x.unaccBig ? tag('warn', sg(x.unacc)) : sg(x.unacc)) : '0')]; });
   /* beta 1.45: the days validated by the office */
+  /* beta 1.47: a day without a count: the meals guessed from the food taken out */
+  var gms = a.days.map(function (x) { return x.eaten == null && x.st !== 'future' ? eatGuessMeals(db, c.id, x.date) : null; });
+  drows.forEach(function (r, i) { if (gms[i]) r[2] = '≈ ' + gms[i].n; });
   drows.forEach(function (r, i) { var v = eatValid(db, c.id, a.days[i].date); if (v) r[1] = (r[1] ? r[1] + ' ' : '') + tag(v.changed ? 'warn' : 'ok', v.changed ? 'Changed' : 'Validated'); });
   return title(ovName(c)) + weekBar() + '<p class="body-strong">' + verdictTag(a) + '</p>' +
     h2('Day by day') + small('Open a day to see what was eaten.') +
@@ -42,7 +51,7 @@ SCREENS.ovcentre = function () {
       /* beta 1.41: on a phone one line for each day (the table of seven columns was cut at the third) */
       : '<div class="ovdays">' + list(a.days.map(function (x, i) {
         var r = drows[i], parts = [];
-        if (x.eaten != null) parts.push('eaten ' + r[2]); if (x.plan != null) parts.push('menu ' + r[3]); if (x.cooked != null) parts.push('cooked ' + r[4]); if (x.left != null) parts.push('left ' + r[5]); if (x.unacc != null) parts.push('not accounted ' + r[6]);
+        if (x.eaten != null) parts.push('eaten ' + r[2]); else if (gms[i]) parts.push('about ' + gms[i].n + ' meals, not counted'); if (x.plan != null) parts.push('menu ' + r[3]); if (x.cooked != null) parts.push('cooked ' + r[4]); if (x.left != null) parts.push('left ' + r[5]); if (x.unacc != null) parts.push('not accounted ' + r[6]);
         return x.st === 'future' ? row('', dayName(x.date), 'Not yet') : linkRow('', dayName(x.date), parts.join(' · '), 'data-a="ovDay" data-id="' + c.id + '" data-d="' + x.date + '"', r[1]);
       }).join('')) + '</div>' + helpFold(small(UNACC_TXT), 'What the numbers mean')) +
     weekNotesCard(db, c, a) + phoneFold('plan', 'Menu of the week', '', planCard(db, cs, c.id, wide)) + h2('Fridge count') + checkCard(db, c.id, wide);
@@ -667,6 +676,7 @@ function rdApply(rd) {
 }
 /* what the photo says goes only where the form is still empty: what the person wrote stays */
 function rdFill(f, r) {
+  f.read = { no: r.no || '', date: r.date || '', centre: r.centre || '', q: r.q || {} };   /* beta 1.47: kept with the note, to teach the reader */
   if (!f.no && r.no) f.no = String(r.no);
   /* beta 1.47: the date read is checked with the day the photo was taken */
   var shot = S.rd && S.rd.at ? eatToday(S.rd.at) : todayStr(), nd = eatNoteDate(view(), r.no || f.no, r.date || '', shot);
@@ -1009,7 +1019,7 @@ A.noteSave = function () {
   if (other && no !== f.orig && f.dupOk !== no) { f.dupOk = no; return bad('Note ' + no + L(' is already saved') + ' (' + centreName(other.centre) + ', ' + dayName(other.date) + '). ' + L('Press Save again to replace it.')); }
   /* a new number for the same paper note: the old number is removed */
   if (f.orig && f.orig !== no) { var old = eatNote(db, f.orig); if (old) queueNote(old.centre, old.date, { no: old.data.no, q: old.data.q, days: old.data.days, remark: old.data.remark, recv: old.data.recv, off: true }); }
-  queueNote(f.centre, f.date, { no: no, q: q, parts: (f.parts || []).filter(function (pt) { return pt.to !== f.centre; }), days: f.days || null, remark: (f.remark || '').trim(), recv: (f.recv || '').trim(), photo: f.photo || '' });
+  queueNote(f.centre, f.date, { no: no, q: q, parts: (f.parts || []).filter(function (pt) { return pt.to !== f.centre; }), days: f.days || null, remark: (f.remark || '').trim(), recv: (f.recv || '').trim(), photo: f.photo || '', read: f.read && f.rdId ? f.read : null });
   if (dl) okSignal();
   var rd = f.rdId && S.rd && S.rd.id === f.rdId ? S.rd : null;
   if (rd) {

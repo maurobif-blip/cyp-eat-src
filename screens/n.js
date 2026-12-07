@@ -284,7 +284,14 @@ SCREENS.settings = function () {
       return card(h3('PINs') + btn('Change the data entry PIN', 'data-a="pinChange" data-w="entry"') + btn('Change the overview PIN', 'data-a="pinChange" data-w="admin"') + btn(db.settings && db.settings.delivery ? 'Change the deliveries PIN' : 'Set the deliveries PIN', 'data-a="pinChange" data-w="delivery"') + small('Deliveries: the person who brings the food takes a photo of each delivery note.')) +
         card(h3('Link to the app') + btn('Copy the link', 'data-a="copyLink"') + small('One link for everyone: the PIN typed decides what opens (data entry, deliveries or overview). Send the link and, in another message, the PIN of that person.'));
     },
-    reader: function () { return readerCard(); },
+    reader: function () {
+      /* beta 1.47: what the reader is told besides the photo: the last notes of each place and the corrections of the office */
+      var ls = eatReaderLessons(db), kn = eatReaderKnow(db);
+      return readerCard() + card(h3('What the reader has learned') +
+        small('Each note saved from a photo keeps what the reader read. Where the office corrected it, the reader is told the mistake the next time, with what the last notes of each place carried.') +
+        (ls.length ? list(ls.map(function (l) { return row('', esc(l.charAt(0).toUpperCase() + l.slice(1)), ''); }).join('')) : '<p class="muted">No corrections yet: they come with the notes saved from a photo from beta 1.47.</p>') +
+        fold('readerknow', 'What the reader is told', '', '<p class="small">' + esc(kn) + '</p>'));
+    },
     backup: function () {
       var b = S.backup || {};
       return card('<p>' + (b.on ? tag('ok', 'On') : tag('warn', 'Not started')) + ' A copy of the database is saved every night at about 2:00, Ndola time, in the Drive folder "CYP EAT backups".</p>' +

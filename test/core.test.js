@@ -801,6 +801,27 @@ console.log('core tests 1.14: all passed');
   assert.equal(C.eatNoteDate(db, '29721', '2026-02-30', '2026-11-18').date, '2026-11-18');
   // older than 60 days: the day of the photo
   assert.equal(C.eatNoteDate(db, '29721', '2026-08-01', '2026-11-18').why, 'old');
+  // beta 1.47: the reading kept with the note teaches the reader; usual quantities; meals guessed on a day without a count
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29721', q: { egg: 7 }, read: { no: '29721', date: '2026-11-28', centre: 'MIN', q: { egg: 7, xyz: 3 } } }).ok);
+  assert.deepEqual(C.eatNote(db, '29721').data.read, { no: '29721', date: '2026-11-28', centre: 'MIN', q: { egg: 7 } });
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29724', q: { prk: 3 }, read: { no: '29724', date: '2026-11-18', centre: 'NKW', q: { prk: 63 } } }).ok);
+  const ls = C.eatReaderLessons(db);
+  assert.ok(ls.indexOf('a day written 18 was read as 28') >= 0 && ls.indexOf('a note for Minsundu was read as for Nkwazi') >= 0 && ls.indexOf('Pork 3 kg was read as 63') >= 0, JSON.stringify(ls));
+  assert.ok(/Do not repeat them/.test(C.eatReaderKnow(db)) && /Minsundu: chicken 18 chickens/.test(C.eatReaderKnow(db)), C.eatReaderKnow(db));
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29725', q: { prk: 30 } }).ok); assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29726', q: { prk: 34 } }).ok);
+  assert.deepEqual(C.eatNoteOdd(db, 'MIN', { prk: 63, egg: 7 }), [{ id: 'prk', v: 63, lo: 3, hi: 34, n: 4 }]);
+  assert.deepEqual(C.eatNoteOdd(db, 'MIN', { prk: 20 }), []);   // smaller is no mistake (holidays)
+  db = keep;
+}
+{
+  // a Saturday without a count: the eggs taken out ÷ the eggs a portion ate on the counted days before
+  const keep = db; db = C.eatNewDb(); now = '2026-11-21T18:00:00Z';
+  assert.ok(ent('dbefore', 'MIN', '2026-11-19', '', { q: { egg: 7 }, u: { egg: 'unit' } }).ok);
+  assert.ok(ent('people', 'MIN', '2026-11-19', 'Lunch', { n: 175, done: true }).ok);
+  assert.ok(ent('dbefore', 'MIN', '2026-11-21', '', { q: { egg: 150 }, u: { egg: 'use' } }).ok);
+  const g = C.eatGuessMeals(db, 'MIN', '2026-11-21');
+  assert.equal(g.from, 'food'); assert.equal(g.by[0].id, 'egg'); assert.ok(g.n >= 150 && g.n <= 175, JSON.stringify(g));   // 210 eggs for 175 at lunch and the fixed dinner
+  assert.equal(C.eatGuessMeals(db, 'MIN', '2026-11-19'), null);   // counted
   db = keep;
 }
 console.log('core tests 1.23: all passed');

@@ -25,7 +25,7 @@ SCREENS.note = function () {
       field(L('Date on the note'), 'ndt', '<input id="ndt" class="cyp-input" type="date" max="' + t + '" data-f="date" value="' + esc(f.date) + '">') + noteDateNote(db, f)) +
     card(pl.length > 3 ? selectField(L(dl ? 'Who is the note for?' : 'Centre'), 'ncen', (f.centre ? [] : [['', L('Choose')]]).concat(pl.map(function (c) { return [c.id, shown(c.name)]; })), f.centre, 'noteCentreSel')
       : choice(L(dl ? 'Who is the note for?' : 'Centre'), pl.map(function (c) { return { l: esc(shown(c.name)), on: c.id === f.centre, at: 'data-a="noteCentre" data-id="' + c.id + '"' }; }), { name: 'ncen' })) +
-    card(h3(L('What is on the note')) + stock.map(function (it) { return qRow(it.id, foodName(it), it.unit, f.q[it.id], undefined, stepOf(it.unit)); }).join('')) +
+    card(h3(L('What is on the note')) + stock.map(function (it) { return qRow(it.id, foodName(it), it.unit, f.q[it.id], undefined, stepOf(it.unit)); }).join('') + noteOdd(db, f)) +
     card(h3(L('A part for another place')) + small(L('When the note says, for example, "02 chickens for Chinika House". The quantities above stay the whole note.')) +
       ((f.parts || []).length ? list(f.parts.map(function (pt, i) { return row('', esc(partsText(db, [pt])), '', '<button class="cyp-btn" data-a="partOff" data-i="' + i + '">Remove</button>'); }).join('')) : '') +
       field(L('Place'), 'pto', '<select id="pto" class="cyp-input">' + others.map(function (c) { return '<option value="' + c.id + '">' + esc(shown(c.name)) + '</option>'; }).join('') + '</select>') +
@@ -47,6 +47,13 @@ function noteDateNote(db, f) {
   if (nr && nr.prev && f.date < nr.prev.date) out += small('Note ' + esc(nr.prev.no) + ' is of ' + sd(nr.prev.date) + ': this date is earlier. Right if the note was written later (back dated); otherwise check it.');
   return out;
 }
+/* beta 1.47: a quantity well above the last notes of the place (63 kg of pork where Minsundu gets 30 to 34) */
+function noteOdd(db, f) {
+  if (!f.centre) return '';
+  return eatNoteOdd(db, f.centre, f.q, f.orig || '').map(function (o) { var it = eatItem(db, o.id);
+    return banner('warn', esc(nf2(o.v) + ' ' + it.unit + ' of ' + it.name.toLowerCase()) + ': much more than the last ' + o.n + ' notes for ' + esc(centreName(f.centre)) + ' (' + nf2(o.lo) + (o.hi !== o.lo ? ' to ' + nf2(o.hi) : '') + ' ' + esc(it.unit) + '). Check it with the paper.'); }).join('');
+}
+function nf2(n) { return String(Math.round(n * 100) / 100); }
 function endPill(it, s) {
   var f = S.f, n = f.nc[it.id] ? null : eatNum(f.q[it.id]), d = n == null || s.expected == null ? null : Math.round((n - s.expected) * 100) / 100;
   return f.nc[it.id] ? tag('', 'Not counted') : (d == null ? '' : (d === 0 ? tag('ok', 'As expected') : (d < 0 ? tag('danger', d + ' ' + esc(it.unit) + ' missing') : tag('warn', '+' + d + ' ' + esc(it.unit) + ' more'))));

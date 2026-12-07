@@ -230,7 +230,7 @@ function bookletFood_(n, db, before, skip) {
   return n;
 }
 function readCall_(img, db, cfg, before, skip, shot) {
-  var text = readerPrompt_(db, shot || before || new Date().toISOString()), bks = cfg.prior ? booklets_(db, before, skip) : [];
+  var text = readerPrompt_(db, shot || before || new Date().toISOString()) + ' ' + eatReaderKnow(db), bks = cfg.prior ? booklets_(db, before, skip) : [];
   if (bks.length) text += ' The booklets in use, each with the last note number saved and the food its notes carry: ' + bks.join('; ') + '. A new note usually has a number a little after one of these and carries the same food as the other notes of its booklet. Read each digit and each item carefully; where the writing is not clear, take the number and the food of its booklet.';
   var r = gemini_(text, img, cfg); if (!r.ok) return r;
   var notes = (r.json.notes || (r.json.note_number !== undefined ? [r.json] : [])).map(function (n) { return bookletFood_(readOne_(n, db), db, before, skip); });
