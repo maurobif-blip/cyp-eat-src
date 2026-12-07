@@ -543,6 +543,44 @@ function eatReaderLessons(db) {
   }
   return ord.sort(function (x, y) { return c[y] - c[x]; }).slice(0, 15).map(function (k) { return k + (c[k] > 1 ? ' (' + c[k] + ' times)' : ''); });
 }
+/* beta 1.47 (Mauro, 7/12: "rendiamolo proprio machine learning continuo"): the reader is measured on every note saved from a photo,
+   and the photos it read wrong come back to it as examples with the right answer.
+   eatReaderStats: on the last notes (at most 30), for each field, how often the reader was right: { n, f: { no, date, centre, food, qty: { ok, n } } }.
+   A field the reader left empty counts as wrong when the note has it.
+   eatReaderExamples: the photos of the last notes the reader got wrong (at most k, not the photo being read, saved before 'before'),
+   each with all the notes saved from it: [{ photo, notes: [{ no, date, place, items }] }] */
+function eatReaderStats(db, last) {
+  var f = { no: { ok: 0, n: 0 }, date: { ok: 0, n: 0 }, centre: { ok: 0, n: 0 }, food: { ok: 0, n: 0 }, qty: { ok: 0, n: 0 } }, n = 0, mark = function (k, ok) { f[k].n++; if (ok) f[k].ok++; };
+  for (var i = db.entries.length - 1; i >= 0 && n < (last || 30); i--) { var e = db.entries[i], r = e.data && e.data.read;
+    if (e.del || e.type !== 'note' || e.data.off || !r) continue; n++;
+    mark('no', r.no === e.data.no); mark('date', r.date === e.date); mark('centre', r.centre === e.centre);
+    var q = e.data.q || {}, rq = r.q || {}, ks = Object.keys(q).sort(), rks = Object.keys(rq).filter(function (k) { return rq[k] > 0; }).sort();
+    mark('food', ks.join() === rks.join());
+    ks.forEach(function (k) { if (rq[k] > 0) mark('qty', rq[k] === q[k]); });
+  }
+  return { n: n, f: f };
+}
+function eatReaderWrong(e) {
+  var r = e.data.read; if (!r) return false;
+  if (r.no !== e.data.no || r.date !== e.date || r.centre !== e.centre) return true;
+  var q = e.data.q || {}, rq = r.q || {}, k;
+  for (k in q) if (rq[k] !== q[k]) return true;
+  for (k in rq) if (rq[k] > 0 && !(q[k] > 0)) return true;
+  return false;
+}
+function eatReaderExamples(db, k, skipPhoto, before) {
+  var out = [], seen = {};
+  for (var i = db.entries.length - 1; i >= 0 && out.length < (k || 2); i--) { var e = db.entries[i], ph = e.data && e.data.photo;
+    if (e.del || e.type !== 'note' || e.data.off || !ph || ph === skipPhoto || seen[ph] || (before && e.at >= before) || !eatReaderWrong(e)) continue;
+    seen[ph] = true;
+    var notes = db.entries.filter(function (x) { return !x.del && x.type === 'note' && !x.data.off && x.data.photo === ph; }).map(function (x) {
+      var c = eatCentre(db, x.centre), items = Object.keys(x.data.q || {}).map(function (id) { var it = eatItem(db, id); return { item: id, name: it ? it.name : id, quantity: x.data.q[id], unit: it ? it.unit : '' }; });
+      return { note_number: x.data.no, date: x.date, place: c ? c.name : x.centre, items: items };
+    });
+    out.push({ photo: ph, notes: notes });
+  }
+  return out;
+}
 function eatReaderKnow(db) {
   var places = eatPlaces(db).map(function (pl) {
     var foods = db.items.filter(function (it) { return it.stock; }).map(function (it) { var u = eatNoteUsual(db, pl.id, it.id); return u.n ? it.name.toLowerCase() + ' ' + (u.lo === u.hi ? u.lo : u.lo + ' to ' + u.hi) + ' ' + it.unit : ''; }).filter(Boolean);
@@ -1179,4 +1217,4 @@ function eatHandle(req, store) {
   for (i = 0; i < db.comments.length; i++) if (db.comments[i].rev > since && (mode === 'admin')) out.comments.push(db.comments[i]);
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { eatNotePrompt: eatNotePrompt, eatNoteFacts: eatNoteFacts, eatNoteNow: eatNoteNow, eatValid: eatValid, eatFixedDay: eatFixedDay, eatCountedDay: eatCountedDay, eatUnacc: eatUnacc, eatUsage: eatUsage, EAT_ALT: EAT_ALT, EAT_OTHER: EAT_OTHER, eatDinLeft: eatDinLeft, eatPortionSize: eatPortionSize, eatPlanRead: eatPlanRead, eatPlanDay: eatPlanDay, eatPlanCheck: eatPlanCheck, eatPlanOthers: eatPlanOthers, eatNewDb: eatNewDb, eatApply: eatApply, eatHandle: eatHandle, eatMealUse: eatMealUse, eatNote: eatNote, eatNoteUsual: eatNoteUsual, eatNoteOdd: eatNoteOdd, eatReaderLessons: eatReaderLessons, eatReaderKnow: eatReaderKnow, eatGuessMeals: eatGuessMeals, eatNoteNear: eatNoteNear, eatNoteDate: eatNoteDate, eatNotes: eatNotes, eatNoteGaps: eatNoteGaps, eatNoteNo: eatNoteNo, eatUpgrade: eatUpgrade, eatConv: eatConv, eatStock: eatStock, eatWeekCheck: eatWeekCheck, eatFixed: eatFixed, EAT_MEALS_ON: EAT_MEALS_ON, EAT_PACKS: EAT_PACKS, eatPlaceMatch: eatPlaceMatch, eatNoteQ: eatNoteQ, eatNoteHas: eatNoteHas, eatPlates: eatPlates, eatCanteens: eatCanteens, eatPlaces: eatPlaces, eatDayUse: eatDayUse, eatDayMenu: eatDayMenu, eatDayRows: eatDayRows, eatUsesOfDay: eatUsesOfDay, eatNum: eatNum, eatLeft: eatLeft, eatWeekCount: eatWeekCount, eatNoteUntil: eatNoteUntil, eatPerPlate: eatPerPlate, eatBaseOf: eatBaseOf, eatAccount: eatAccount, eatShortBig: eatShortBig, eatUnaccBig: eatUnaccBig, EAT_TOL: EAT_TOL, eatRows: eatRows, eatMenuOf: eatMenuOf, eatGet: eatGet, eatKey: eatKey, eatMonday: eatMonday, eatAddDays: eatAddDays, eatToday: eatToday, eatWeekday: eatWeekday, EAT_VERSION: EAT_VERSION };
+if (typeof module !== 'undefined') module.exports = { eatNotePrompt: eatNotePrompt, eatNoteFacts: eatNoteFacts, eatNoteNow: eatNoteNow, eatValid: eatValid, eatFixedDay: eatFixedDay, eatCountedDay: eatCountedDay, eatUnacc: eatUnacc, eatUsage: eatUsage, EAT_ALT: EAT_ALT, EAT_OTHER: EAT_OTHER, eatDinLeft: eatDinLeft, eatPortionSize: eatPortionSize, eatPlanRead: eatPlanRead, eatPlanDay: eatPlanDay, eatPlanCheck: eatPlanCheck, eatPlanOthers: eatPlanOthers, eatNewDb: eatNewDb, eatApply: eatApply, eatHandle: eatHandle, eatMealUse: eatMealUse, eatNote: eatNote, eatReaderStats: eatReaderStats, eatReaderExamples: eatReaderExamples, eatReaderWrong: eatReaderWrong, eatNoteUsual: eatNoteUsual, eatNoteOdd: eatNoteOdd, eatReaderLessons: eatReaderLessons, eatReaderKnow: eatReaderKnow, eatGuessMeals: eatGuessMeals, eatNoteNear: eatNoteNear, eatNoteDate: eatNoteDate, eatNotes: eatNotes, eatNoteGaps: eatNoteGaps, eatNoteNo: eatNoteNo, eatUpgrade: eatUpgrade, eatConv: eatConv, eatStock: eatStock, eatWeekCheck: eatWeekCheck, eatFixed: eatFixed, EAT_MEALS_ON: EAT_MEALS_ON, EAT_PACKS: EAT_PACKS, eatPlaceMatch: eatPlaceMatch, eatNoteQ: eatNoteQ, eatNoteHas: eatNoteHas, eatPlates: eatPlates, eatCanteens: eatCanteens, eatPlaces: eatPlaces, eatDayUse: eatDayUse, eatDayMenu: eatDayMenu, eatDayRows: eatDayRows, eatUsesOfDay: eatUsesOfDay, eatNum: eatNum, eatLeft: eatLeft, eatWeekCount: eatWeekCount, eatNoteUntil: eatNoteUntil, eatPerPlate: eatPerPlate, eatBaseOf: eatBaseOf, eatAccount: eatAccount, eatShortBig: eatShortBig, eatUnaccBig: eatUnaccBig, EAT_TOL: EAT_TOL, eatRows: eatRows, eatMenuOf: eatMenuOf, eatGet: eatGet, eatKey: eatKey, eatMonday: eatMonday, eatAddDays: eatAddDays, eatToday: eatToday, eatWeekday: eatWeekday, EAT_VERSION: EAT_VERSION };

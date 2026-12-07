@@ -225,6 +225,17 @@ function rmModal() {
     '<div class="cyp-note cyp-note--warn"><p>They leave the app, the overview and the Excel on every phone. This cannot be undone in the app.</p></div>',
     btn('Yes, remove', 'data-a="rmDo"', 'danger block'));
 }
+/* beta 1.47: how often the reader was right, on the last 30 notes saved from a photo, and on the 30 before them: is it learning? */
+function readerScore(db) {
+  var st = eatReaderStats(db, 30); if (!st.n) return '';
+  var older = { f: {} }, all = eatReaderStats(db, 60);
+  for (var k in all.f) older.f[k] = { ok: all.f[k].ok - st.f[k].ok, n: all.f[k].n - st.f[k].n };
+  var pc = function (x) { return x.n ? Math.round(x.ok / x.n * 100) + '%' : '–'; };
+  return h3('Right on the last ' + plural(st.n, 'note', 'notes')) + list(Object.keys(RFIELD).map(function (k) {
+    var a = st.f[k], b = older.f[k];
+    var t = RFIELD[k].replace(/^the /, ''); return row('', esc(t.charAt(0).toUpperCase() + t.slice(1)), '', '<span class="num">' + pc(a) + (b.n >= 5 ? ' <span class="muted small">(before: ' + pc(b) + ')</span>' : '') + '</span>');
+  }).join(''));
+}
 /* settings: a menu of sections; each section opens on its own (comment of 20/11: too much on one page) */
 var SETSECS = [
   ['users', 'Users', 'Names of the people who count, and their role'],
@@ -289,7 +300,9 @@ SCREENS.settings = function () {
       var ls = eatReaderLessons(db), kn = eatReaderKnow(db);
       return readerCard() + card(h3('What the reader has learned') +
         small('Each note saved from a photo keeps what the reader read. Where the office corrected it, the reader is told the mistake the next time, with what the last notes of each place carried.') +
-        (ls.length ? list(ls.map(function (l) { return row('', esc(l.charAt(0).toUpperCase() + l.slice(1)), ''); }).join('')) : '<p class="muted">No corrections yet: they come with the notes saved from a photo from beta 1.47.</p>') +
+        readerScore(db) +
+        (ls.length ? h3('Mistakes it is told about') + list(ls.map(function (l) { return row('', esc(l.charAt(0).toUpperCase() + l.slice(1)), ''); }).join('')) : '<p class="muted">No corrections yet: they come with the notes saved from a photo from beta 1.47.</p>') +
+        small('The last photos it read wrong are sent with each new photo, with the right answer, as examples (at most 2).') +
         fold('readerknow', 'What the reader is told', '', '<p class="small">' + esc(kn) + '</p>'));
     },
     backup: function () {

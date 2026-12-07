@@ -811,6 +811,16 @@ console.log('core tests 1.14: all passed');
   assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29725', q: { prk: 30 } }).ok); assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29726', q: { prk: 34 } }).ok);
   assert.deepEqual(C.eatNoteOdd(db, 'MIN', { prk: 63, egg: 7 }), [{ id: 'prk', v: 63, lo: 3, hi: 34, n: 4 }]);
   assert.deepEqual(C.eatNoteOdd(db, 'MIN', { prk: 20 }), []);   // smaller is no mistake (holidays)
+  // the score of the reader and the photos it read wrong, as examples
+  const st = C.eatReaderStats(db, 30);
+  assert.equal(st.n, 2); assert.deepEqual(st.f.date, { ok: 1, n: 2 }); assert.deepEqual(st.f.centre, { ok: 1, n: 2 }); assert.deepEqual(st.f.qty, { ok: 1, n: 2 }); assert.deepEqual(st.f.food, { ok: 2, n: 2 });
+  assert.equal(C.eatReaderExamples(db, 2).length, 0);   // no photo kept with those notes
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29727', q: { prk: 30 }, photo: 'PHOTOabcdefghij', read: { no: '29727', date: '2026-11-18', centre: 'MIN', q: { prk: 80 } } }).ok);
+  assert.ok(ent('note', 'NKW', '2026-11-18', '', { no: '29728', q: { egg: 2 }, photo: 'PHOTOabcdefghij', read: { no: '29728', date: '2026-11-18', centre: 'NKW', q: { egg: 2 } } }).ok);
+  assert.ok(ent('note', 'MIN', '2026-11-18', '', { no: '29729', q: { egg: 2 }, photo: 'PHOTOklmnopqrst', read: { no: '29729', date: '2026-11-18', centre: 'MIN', q: { egg: 2 } } }).ok);
+  const ex = C.eatReaderExamples(db, 2);
+  assert.equal(ex.length, 1); assert.equal(ex[0].photo, 'PHOTOabcdefghij'); assert.deepEqual(ex[0].notes.map(x => x.note_number).sort(), ['29727', '29728']);
+  assert.equal(C.eatReaderExamples(db, 2, 'PHOTOabcdefghij').length, 0);   // not the photo being read
   db = keep;
 }
 {

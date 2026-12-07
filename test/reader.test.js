@@ -21,6 +21,15 @@ assert.deepEqual(JSON.parse(JSON.stringify(g.readItems_([{ written: '180', item:
 // 1b. beta 1.47: the prompt gives the day the photo was taken, and says a note is never dated after it
 assert.ok(/The photo was taken on 2026-12-02: a note is dated that day or earlier, never after/.test(g.readerPrompt_(db, '2026-12-02T10:00:00Z')));
 
+// 1c. beta 1.47: the photos read wrong before go to the reader with their right answer, before the photo to read
+{
+  const d2 = g.eatNewDb(); g.DriveApp.getFileById = (id) => ({ getBlob: () => ({ getBytes: () => [1, 2, 3] }) }); g.Utilities.base64Encode = () => 'AAA';
+  d2.entries.push({ type: 'note', centre: 'MIN', date: '2026-12-02', meal: '', key: 'note|29721', at: '2026-12-02T10:00:00Z', data: { no: '29721', q: { egg: 7 }, photo: 'PHOTOabcdefghij', read: { no: '29721', date: '2026-12-08', centre: 'MIN', q: { egg: 7 } } } });
+  const ex = g.readerExamples_(d2, '', '');
+  assert.equal(ex.length, 3); assert.ok(/"note_number":"29721","date":"2026-12-02"/.test(ex[0].text), ex[0].text); assert.equal(ex[1].inline_data.data, 'AAA');
+  assert.equal(g.readerExamples_(d2, '29721', '').length, 0);   // the reader test does not get the note it is tested on
+}
+
 // 2. the booklets: the last number and the food of each, from the notes saved before the time, without the note itself
 db.entries = [note(28314, { mm: 10 }, '2026-11-20T08:00:00Z'), note(28316, { mm: 2 }, '2026-11-26T08:00:00Z'), note(28317, { mm: 3 }, '2026-11-27T08:00:00Z'),
   note(29710, { chk: 32 }, '2026-11-27T09:00:00Z'), note(29711, { egg: 20, chk: 4 }, '2026-11-27T10:00:00Z')];

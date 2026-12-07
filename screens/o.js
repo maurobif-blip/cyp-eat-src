@@ -28,6 +28,13 @@ function ovDayBody(db, c, a, d) {
   var gm = eatGuessMeals(db, c.id, d); if (gm) kv.push(['Meals, about', '<strong class="num">' + gm.n + '</strong> (not counted) ' + small(guessWhy(db, gm))]);
   return head + card('<dl class="cyp-kv">' + kv.map(function (r) { return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join('') + '</dl>' + (sk && sk.data.on ? '' : dayFacts(db, c.id, d, true)), 'data-ovday');
 }
+/* beta 1.47: the fields the reader gets wrong most often, measured on the last notes saved from a photo */
+var RFIELD = { no: 'the red number', date: 'the date', centre: 'the place', food: 'the food', qty: 'the quantities' };
+function readerWeak() {
+  var st = eatReaderStats(view(), 30), w = [];
+  for (var k in st.f) { var x = st.f[k]; if (x.n >= 5 && x.ok / x.n < 0.8) w.push(RFIELD[k] + ' (wrong ' + (x.n - x.ok) + ' times in ' + x.n + ')'); }
+  return w.length ? ' The reader often gets wrong ' + w.join(', ') + ': look at it first.' : '';
+}
 /* beta 1.47: how the meals of a day without a count were guessed */
 function guessWhy(db, gm) {
   if (gm.from === 'pieces') return 'From the pieces the cook wrote, less the portions left.';
@@ -698,7 +705,7 @@ function rdBox(f) {
   if (rd.state === 'reading') return img + '<p role="status" class="small">Reading the photo… <strong class="num" id="rdsec">' + Math.round((Date.now() - rd.t0) / 1000) + '</strong> s. You can write the note meanwhile.</p>';
   if (rd.state === 'offline') return img + banner('warn', 'No internet: write the note by hand. The photo is not sent.');
   if (rd.state === 'failed') return img + banner('warn', 'The photo could not be read (' + esc(rd.why) + '). Write the note here' + (rd.photo ? ': the photo is kept with it.' : '.'));
-  return img + banner('warn', (rd.inbox ? 'Filled in from the photo: check every number with the picture.' : 'Filled in from the photo: check every number with the paper.') + (rd.reads.length > rd.i + 1 ? ' The photo has ' + rd.reads.length + ' notes: the next one opens after you save this one.' : ''));
+  return img + banner('warn', (rd.inbox ? 'Filled in from the photo: check every number with the picture.' : 'Filled in from the photo: check every number with the paper.') + readerWeak() + (rd.reads.length > rd.i + 1 ? ' The photo has ' + rd.reads.length + ' notes: the next one opens after you save this one.' : ''));
 }
 A.dvRetry = function () { if (S.dv && S.dv.data) dvRead(); };
 A.say = function () { try { speechSynthesis.cancel(); var u = new SpeechSynthesisUtterance('The picture says: ' + S.dv.sentence + ' Is this correct?'); u.lang = 'en-GB'; u.rate = 0.9; speechSynthesis.speak(u); } catch (e) {} };

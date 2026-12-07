@@ -232,17 +232,31 @@ function bookletFood_(n, db, before, skip) {
 function readCall_(img, db, cfg, before, skip, shot) {
   var text = readerPrompt_(db, shot || before || new Date().toISOString()) + ' ' + eatReaderKnow(db), bks = cfg.prior ? booklets_(db, before, skip) : [];
   if (bks.length) text += ' The booklets in use, each with the last note number saved and the food its notes carry: ' + bks.join('; ') + '. A new note usually has a number a little after one of these and carries the same food as the other notes of its booklet. Read each digit and each item carefully; where the writing is not clear, take the number and the food of its booklet.';
-  var r = gemini_(text, img, cfg); if (!r.ok) return r;
+  /* beta 1.47: the photos read wrong before come with the right answer, as examples (the same hand, the same booklets) */
+  var ex = cfg.prior ? readerExamples_(db, skip, before) : [];
+  var r = gemini_(text, img, cfg, ex); if (!r.ok) return r;
   var notes = (r.json.notes || (r.json.note_number !== undefined ? [r.json] : [])).map(function (n) { return bookletFood_(readOne_(n, db), db, before, skip); });
   return { ok: true, notes: notes, model: r.model, ms: r.ms };
 }
 /* beta 1.23 (review 1/12): one call to Gemini for the two readers (delivery notes, menu of the week): the models in turn, the JSON answer.
    404: the model name is gone (or not open to this key); 500/503: the model is busy ("high demand", 24/11); 400 on the high resolution
    of an older model: try the next model */
-function gemini_(text, img, cfg) {
+function readerExamples_(db, skipNo, before) {
+  var skipPhoto = '', n = skipNo ? eatNote(db, skipNo) : null; if (n) skipPhoto = n.data.photo || '';
+  var out = [];
+  eatReaderExamples(db, 2, skipPhoto, before).forEach(function (x) {
+    try { var b = DriveApp.getFileById(x.photo).getBlob(), by = b.getBytes(); if (by.length > 2500000) return;
+      out.push({ text: 'An earlier photo of the same booklets, read wrong before. Its right reading, as the office saved it: ' + JSON.stringify({ notes: x.notes }) + '.' });
+      out.push({ inline_data: { mime_type: 'image/jpeg', data: Utilities.base64Encode(by) } });
+    } catch (e) {}
+  });
+  if (out.length) out.push({ text: 'Now read this photo the same way:' });
+  return out;
+}
+function gemini_(text, img, cfg, ex) {
   var key = props_().getProperty('geminiKey'); if (!key) return { ok: false, error: 'no_reader' };
   var gc = { responseMimeType: 'application/json' }; if (cfg.high) gc.mediaResolution = 'MEDIA_RESOLUTION_HIGH';
-  var body = { contents: [{ parts: img ? [{ text: text }, { inline_data: { mime_type: 'image/jpeg', data: img } }] : [{ text: text }] }], generationConfig: gc }, last = '', busy = false, t0 = Date.now();
+  var body = { contents: [{ parts: img ? [{ text: text }].concat(ex || []).concat([{ inline_data: { mime_type: 'image/jpeg', data: img } }]) : [{ text: text }] }], generationConfig: gc }, last = '', busy = false, t0 = Date.now();
   for (var i = 0; i < cfg.models.length; i++) {
     var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + cfg.models[i] + ':generateContent', { method: 'post', contentType: 'application/json', headers: { 'x-goog-api-key': key }, payload: JSON.stringify(body), muteHttpExceptions: true });
     var code = res.getResponseCode(); last = cfg.models[i] + ' ' + code + ' ' + res.getContentText().slice(0, 160);
