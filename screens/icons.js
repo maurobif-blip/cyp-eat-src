@@ -127,6 +127,7 @@ function sync() {
     sv.entries = sv.entries.filter(function (e) { return !e.del; });
     sv.rev = res.rev; sv.settings = res.settings; sv.names = res.names; sv.centres = res.centres; sv.items = res.items; sv.empty = false;
     if ('reader' in res) S.reader = !!res.reader;
+    if ('who' in res) S.readerWho = res.who;
     if (res.backup) S.backup = res.backup;
     S.server = sv; saveServer(); changed(); S.lastSync = nowIso(); if (full) S.fullNext = false;
     if (S.queue.some(qMine)) setTimeout(sync, 200); else sendOthers();

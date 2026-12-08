@@ -79,4 +79,18 @@ assert.ok(calls[0].body.contents[0].parts[0].text.indexOf('28317 (Mealie meal)')
   mustSave = false; post('entry'); assert.equal(locks, 2);
   assert.throws(() => g.readOnly_({ save: () => {} }).save(), /needs_lock/);
 }
+// 1d. beta 1.49: a Claude key reads first; Claude busy: Gemini reads
+{
+  props.claudeKey = 'sk-ant-TEST';
+  answers.length = 0, answers.push({ code: 200, text: JSON.stringify({ content: [{ type: 'text', text: '```json\n{"a": 1}\n```' }] }) });
+  const n0 = calls.length, r = g.gemini_('read', 'IMG', g.readCfg_(), [{ text: 'example' }, { inline_data: { mime_type: 'image/jpeg', data: 'EX' } }]);
+  assert.ok(r.ok && r.json.a === 1 && r.model === 'claude-haiku-5-5', JSON.stringify(r));
+  const c = calls[n0]; assert.equal(c.url, 'https://api.anthropic.com/v1/messages');
+  assert.deepEqual(c.body.messages[0].content.map(b => b.type), ['text', 'text', 'image', 'image']); assert.equal(c.body.messages[0].content[3].source.data, 'IMG');
+  answers.push({ code: 529, text: 'overloaded' }); answers.push({ code: 200, text: JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"b": 2}' }] } }] }) });
+  const r2 = g.gemini_('read', 'IMG', g.readCfg_()); assert.ok(r2.ok && r2.json.b === 2 && /gemini/.test(r2.model), JSON.stringify(r2));
+  answers.push({ code: 401, text: 'bad key' }); assert.equal(g.gemini_('read', 'IMG', g.readCfg_()).error, 'reader_key');
+  delete props.claudeKey;
+}
+
 console.log('reader tests 1.26: all passed');
