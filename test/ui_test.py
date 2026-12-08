@@ -602,7 +602,7 @@ with sync_playwright() as pw:
     assert p.locator('.ovfold').count() >= 5 and p.locator('.ovfold__body').count() == 0 and p.locator('.ovfold__b[aria-expanded="true"]').count() == 0, p.locator('.ovfold__body').count()
     assert 'Mealie meal a portion' not in t and p.locator('[data-fold="check"] .cyp-tag').count() == 1, t[t.find('To check'):][:200]
     p.locator('.ovfold__b[data-k="usage"]').click(); p.wait_for_timeout(200)
-    assert p.locator('.ovfold__b[data-k="usage"]').get_attribute('aria-expanded') == 'true' and 'Mealie meal a portion' in body(p) and p.evaluate("document.activeElement.getAttribute('data-k')") == 'usage'
+    assert p.locator('.ovfold__b[data-k="usage"]').get_attribute('aria-expanded') == 'true' and 'Mealie meal a portion' in body(p) and p.evaluate("document.activeElement.getAttribute('data-k')") == 'usage', (p.locator('.ovfold__b[data-k="usage"]').get_attribute('aria-expanded'), 'Mealie meal a portion' in body(p), p.evaluate("document.activeElement.getAttribute('data-k')"), body(p)[body(p).find('What the counts say'):][:400])
     p.locator('.ovfold__b[data-k="fridge"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.locator('.ovfold__b[data-k="weeks"]').click(); p.wait_for_timeout(200)
     p.evaluate("render()"); assert p.locator(".ovfold__body").count() == 2 and p.locator("[data-fold=\"weeks\"] .ovfold__body").count() == 0   # beta 1.43: open while on the page, closed when the page opens again
     p.locator(".ovfold__b[data-k=\"check\"]").click(); p.locator(".ovfold__b[data-k=\"gaps\"]").click(); p.wait_for_timeout(200); dayOpen(p); t = body(p)
