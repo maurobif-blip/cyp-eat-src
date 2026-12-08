@@ -551,7 +551,9 @@ with sync_playwright() as pw:
     assert p.inner_text('#cv_prk') == 'Write about how many kg one bag holds.' and p.input_value('#q_x_prk') == '3' and p.input_value('#q_x_chk') == '32'
     tapt(p, 'Save and carry to next week'); assert 'Write about how many kg one bag holds: Pork.' in body(p)
     p.fill('#bk_prk', '4'); p.wait_for_timeout(100); assert p.inner_text('#cv_prk') == 'All together: about 12 kg'
-    shot(p, '09b_fridge'); tapt(p, 'Save and carry to next week'); p.wait_for_timeout(500)
+    # beta 1.50: the count says when it was made
+    shot(p, '09b_fridge'); tapt(p, 'Save and carry to next week'); assert 'Say when you counted' in body(p)
+    p.locator('[data-a="countWhen"][data-w="end"]').click(); p.wait_for_timeout(100); tapt(p, 'Save and carry to next week'); p.wait_for_timeout(500)
     dayOpen(p); t = body(p); assert 'Stock in the fridge saved' in t, t[:1500]
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); ew = [e for e in db['entries'] if e['type'] == 'endweek' and e['centre'] == 'MIN' and not e.get('del')][0]['data']
     assert ew['q']['chk'] == 24 and ew['q']['prk'] == 12 and ew['alt'] == {'chk': {'n': 32, 'u': 'pieces', 'w': 20, 'k': 8}, 'prk': {'n': 3, 'u': 'bags', 'k': 4}} and ew['ab'] == {'prk': True} and not any(k.startswith('x_') for k in ew['q']), ew
@@ -694,7 +696,8 @@ with sync_playwright() as pw:
     dl.value.save_as('/tmp/eat_export.xlsx')
     # beta 1.11 (first review of the export, 26/11): People only Lunch or Dinner, the time only; Menu in columns, head cook, chicken pieces in a column
     import openpyxl, re
-    wb = openpyxl.load_workbook('/tmp/eat_export.xlsx'); assert wb.sheetnames[:3] == ['People', 'Portions a day', 'Menu'], wb.sheetnames
+    wb = openpyxl.load_workbook('/tmp/eat_export.xlsx'); assert wb.sheetnames[:4] == ['Analysis', 'People', 'Portions a day', 'Menu'], wb.sheetnames   # beta 1.50: the analysis first
+    an = [[c.value for c in r] for r in wb['Analysis'].iter_rows()]; assert an[0] == ['Canteen', 'Measure', 'Value', 'Unit', 'Detail'] and any(r[1] == 'Meals a day, mean' for r in an[1:]), an[:6]
     pr = [r for r in wb['People'].iter_rows(min_row=2, values_only=True)]
     assert set(r[3] for r in pr) <= {'Lunch', 'Dinner'} and all(r[9] in (None, '') or re.fullmatch(r'\d\d:\d\d', str(r[9])) for r in pr), pr[:6]
     mh = [c.value for c in wb['Menu'][1]]; assert mh[3:9] == ['Lunch', 'Dinner', 'Nshima', 'Protein 1', 'Protein 2', 'Head cook'] and 'Chicken pieces' in mh and 'Portions counted during the day' in mh, mh

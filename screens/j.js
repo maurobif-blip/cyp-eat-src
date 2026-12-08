@@ -83,7 +83,9 @@ function countScreen() {
   var days = [0, 1, 2, 3, 4, 5, 6].map(function (i) { var d = eatAddDays(mon, i); return [d, dayName(d), d > t]; });
   return weekLink() + title(start ? 'Start of the week' : 'Stock in the fridge') + '<p>' + (start ? 'What is in the store and in the cold room at the start of the week, before any food is taken out' : 'What is in the store and in the fridge, once a week') + ' · ' + esc(centreName(S.sess.centre)) + '</p>' +
     (start ? '' : helpFold(banner('', 'Choose one day of the week for this count and always count on that same day, every week, after the last meal. Then the weeks can be compared.'))) +
-    card(selectField('Day of the count', 'cday', days, f.date, 'countDaySel', dayName(f.date) + (start ? ', morning' : ', evening'))) +
+    card(selectField('Day of the count', 'cday', days, f.date, 'countDaySel', dayName(f.date) + (start ? ', morning' : (f.when === 'start' ? ', morning' : ', evening'))) +
+      /* beta 1.50 (Mauro, 8/12: "il cibo non arriva immediatamente"): a count made in the morning is before the deliveries and the cooking of that day */
+      (start ? '' : choice('When did you count?', [{ l: 'In the morning, before the deliveries and the cooking', on: f.when === 'start', at: 'data-a="countWhen" data-w="start"' }, { l: 'In the evening, after the last meal', on: f.when === 'end', at: 'data-a="countWhen" data-w="end"' }]))) +
     card(rows) +
     btn(start ? 'Save the start of the week' : 'Save and carry to next week', 'data-a="saveCount"', 'primary block');
 }

@@ -164,7 +164,30 @@ function exportXlsx() {
         plans.rows.push([e.date, dt, WD[eatWeekday(dt)], c, d.food || '', '', '', it.name, d.q[k], it.unit, tk == null ? (b ? 'Not counted' : '') : tk, e.byName || '']); }
     }
   });
-  saveFile('CYP-EAT_' + todayStr() + '.xlsx', makeXlsx([people, pday, day].concat(food.rows.length ? [food] : []).concat([rec]).concat(plans.rows.length ? [plans] : []).concat([end, chk, stock, com])));
+  /* beta 1.50 (Mauro, 8/12: "esportare un excel con un data analysis sheet"): one row per canteen and measure, all the weeks together (eatOverall) */
+  var ana = { name: 'Analysis', head: ['Canteen', 'Measure', 'Value', 'Unit', 'Detail'], rows: [] }, WDL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  canteens(db).forEach(function (c) {
+    var o = eatOverall(db, c.id, todayStr()), m = o.meals, nm = shown(c.name), r1 = function (x) { return Math.round(x * 10) / 10; };
+    if (m.n) {
+      ana.rows.push([nm, 'Meals a day, mean', r1(m.mean), 'portions', m.n + ' counted days, from ' + o.first]);
+      ana.rows.push([nm, 'Meals a day, spread (SD)', r1(m.sd), 'portions', '']);
+      ana.rows.push([nm, 'Meals a day, lowest', m.min, 'portions', m.minDay]);
+      ana.rows.push([nm, 'Meals a day, highest', m.max, 'portions', m.maxDay]);
+      m.wd.forEach(function (x, i) { if (x) ana.rows.push([nm, 'Meals on ' + WDL[i] + ', mean', r1(x.mean), 'portions', x.n + ' days']); });
+    }
+    if (o.left.days) {
+      ana.rows.push([nm, 'Portions cooked', o.left.cooked, 'portions', o.left.days + ' days with cooked, eaten and left']);
+      ana.rows.push([nm, 'Left at the end of the day', Math.round(1000 * o.left.left / o.left.cooked) / 10, '% of cooked', o.left.left + ' portions']);
+      ana.rows.push([nm, 'Not accounted', Math.round(1000 * o.left.unacc / o.left.cooked) / 10, '% of cooked', o.left.unacc + ' portions']);
+    }
+    db.items.forEach(function (it) {
+      var ps = eatPortionStats(db, c.id, it.id, todayStr()); if (ps && ps.n) ana.rows.push([nm, it.name + ' a portion', Math.round(ps.mean * 1000) / 1000, it.use, ps.n + ' days, spread ' + Math.round(ps.sd * 1000) / 1000]);
+      var f = o.food[it.id]; if (!o.store || !f || !f.total || f.pct == null) return;
+      ana.rows.push([nm, it.name + ' traced', f.pct, '%', 'start ' + f.start + ' + delivered ' + f.inn + ' = ' + Math.round(f.total * 100) / 100 + ' ' + it.unit + '; taken out ' + f.used + ', left ' + f.end + ' (' + o.store.startDate + ' to ' + o.store.endDate + ')']);
+      if (f.maybe) ana.rows.push([nm, it.name + ' maybe on days not written', Math.round(100 * f.maybe / f.total), '%', f.maybe + ' ' + it.unit + ' on ' + o.store.noFood.join(', ')]);
+    });
+  });
+  saveFile('CYP-EAT_' + todayStr() + '.xlsx', makeXlsx([ana, people, pday, day].concat(food.rows.length ? [food] : []).concat([rec]).concat(plans.rows.length ? [plans] : []).concat([end, chk, stock, com])));
 }
 
 /* ===================== events ===================== */

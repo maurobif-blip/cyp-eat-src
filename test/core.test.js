@@ -846,4 +846,36 @@ console.log('core tests 1.14: all passed');
   assert.equal(C.eatGuessMeals(db, 'MIN', '2026-11-19'), null);   // counted
   db = keep;
 }
+{
+  // beta 1.50: a fridge count made in the morning (the notes of its day came after it), the weekend not written, the error of measures without a scale
+  const keep = db; db = C.eatNewDb(); C.eatUpgrade(db); now = '2026-11-23T08:00:00Z';
+  assert.ok(ent('note', 'MIN', '2026-11-16', '', { no: '30001', q: { chk: 22, egg: 14 } }).ok);
+  assert.ok(ent('endweek', 'MIN', '2026-11-16', '', { q: { chk: 0.5, egg: 0 }, nc: {} }).ok);
+  const c16 = db.entries.find(e => e.type === 'endweek' && e.date === '2026-11-16');
+  assert.equal(C.eatCountAtStart(db, c16), true);   // 0.5 chickens in the fridge, 22 delivered that day: counted before they came
+  ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20'].forEach((d, i) => {
+    assert.ok(ent('people', 'MIN', d, 'Lunch', { n: 160, done: true }).ok);
+    const q = i === 1 ? { chk: 22, mm: 1.5 } : (i === 2 ? { egg: 7, mm: 1.5 } : { mm: 1.5 });
+    assert.ok(ent('dbefore', 'MIN', d, '', { q, nc: {}, u: { egg: 'unit', mm: 'unit' } }).ok);
+  });
+  // Monday 23/11 in the morning: nothing left; the 7 trays of the weekend were not written
+  assert.ok(ent('note', 'MIN', '2026-11-23', '', { no: '30002', q: { prk: 30 } }).ok);
+  assert.ok(ent('endweek', 'MIN', '2026-11-23', '', { q: { chk: 0, egg: 0, prk: 0 }, nc: {} }).ok);
+  const w = C.eatWeekCheck(db, 'MIN', '2026-11-16', '2026-11-23');
+  assert.deepEqual([w.from, w.to, w.startDate, w.endDate, w.endAtStart], ['2026-11-16', '2026-11-22', '2026-11-16', '2026-11-23', true]);
+  assert.deepEqual([w.items.chk.inn, w.items.chk.used, w.items.prk.inn], [22, 22, 0]);   // the 30 kg of Monday 23 are for the next week
+  assert.deepEqual(w.noFood, ['2026-11-21', '2026-11-22']);
+  const a = C.eatAccount(db, 'MIN', '2026-11-16', '2026-11-23');
+  assert.equal(a.missing.length, 0, JSON.stringify(a.missing));
+  assert.deepEqual(a.maybe.map(m => [m.id, m.n]), [['egg', 7]]);   // 7 trays = about 160 portions: fit in a Saturday and a Sunday
+  assert.equal(a.food.chk.big, false);   // 0.5 chicken short: inside the error of a count without a scale
+  // the same 7 trays short with every day written: missing
+  assert.ok(ent('dbefore', 'MIN', '2026-11-21', '', { q: { mm: 1.5 }, nc: {}, u: {} }).ok); assert.ok(ent('dbefore', 'MIN', '2026-11-22', '', { q: { mm: 1.5 }, nc: {}, u: {} }).ok);
+  const a2 = C.eatAccount(db, 'MIN', '2026-11-16', '2026-11-23');
+  assert.deepEqual(a2.missing.map(m => [m.id, m.n]), [['egg', 7]]);
+  // an end-of-day count: said in the count
+  assert.ok(ent('endweek', 'MIN', '2026-11-23', '', { q: { chk: 0, egg: 0, prk: 30 }, nc: {}, when: 'end' }).ok);
+  assert.equal(C.eatCountAtStart(db, db.entries.find(e => e.type === 'endweek' && e.date === '2026-11-23' && !e.del)), false);
+  db = keep;
+}
 console.log('core tests 1.23: all passed');
