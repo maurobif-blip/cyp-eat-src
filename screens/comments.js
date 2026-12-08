@@ -240,12 +240,12 @@ function exportXlsx() {
   saveFile('CYP-EAT_' + todayStr() + '.xlsx', makeXlsx([chartSheet(db), ana, people, pday, day].concat(food.rows.length ? [food] : []).concat([rec]).concat(plans.rows.length ? [plans] : []).concat([end, chk, stock, com])));
 }
 
-/* beta 1.51 (Mauro, 8/12: "grafici e tabelle, deve essere chiarissimo"): the first sheet, Charts. The four charts of the Home, one under the
+/* beta 1.51 (Mauro, 8/12: "grafici e tabelle, deve essere chiarissimo"): the first sheet, Charts. The three charts of the Home, one under the
    other, each under its table: the title, the answer in one sentence, how it is counted, the table, then the chart (its numbers are the table's) */
 var XL_HEX = { LUI: '3A5EA8', MIN: 'ECC000', NKW: '319536', MCU: 'AEB616', UKU: 'A17B1A' };
 function chartSheet(db) {
   var t = todayStr(), all = canteens(db), sum = eatSummary(db, all.map(function (c) { return c.id; }), t), cur = eatMonday(t);
-  var sh = { name: 'Charts', head: ['CYP EAT: the canteens in four charts, ' + dayName(t)], rows: [], bold: {}, plain: true, widths: [30, 14, 14, 14, 14, 14, 14, 14], charts: [] };
+  var sh = { name: 'Charts', head: ['CYP EAT: the canteens in three charts, ' + dayName(t)], rows: [], bold: {}, plain: true, widths: [30, 14, 14, 14, 14, 14, 14, 14], charts: [] };
   function push(r, b) { if (b) sh.bold[sh.rows.length + 1] = 1; sh.rows.push(r); return sh.rows.length; }   /* the sheet row (0 = head) of the row pushed */
   function hex(c) { return XL_HEX[c.id] || '8A94A6'; }
   push(['Each chart shows the table just above it. The details are in the next sheets (Analysis, Portions a day, Store check by week).']);
@@ -267,11 +267,6 @@ function chartSheet(db) {
       days.map(function (i) { return [WD[i]].concat(cs1.map(function (c) { var x = sum.c[c.id].o.meals.wd[i]; return x ? Math.round(x.mean) : ''; })); }),
       { kind: 'col', axis: 'meals a day', series: cs1.map(function (c, j) { return { name: shown(c.name), c: j + 1, color: hex(c) }; }) });
   }
-  /* 2. meals a day week by week */
-  var W = sum.weeks, cs2 = all.filter(function (c) { return W.some(function (w) { return sum.c[c.id].wk[w]; }); });
-  if (cs2.length && W.length) block('Meals a day, week by week', findWeeks(all, sum, t), 'The mean of the days counted in each week. The last week is not over.', ['Week of'].concat(cs2.map(function (c) { return shown(c.name); })),
-    W.map(function (w) { return [hmWeek(w) + (w === cur ? ' (so far)' : '')].concat(cs2.map(function (c) { var x = sum.c[c.id].wk[w]; return x ? Math.round(x.mean) : ''; })); }),
-    { kind: 'line', axis: 'meals a day', series: cs2.map(function (c, j) { return { name: shown(c.name), c: j + 1, color: hex(c) }; }) });
   /* 3. leftovers */
   var lv = leftVals(all, sum);
   if (lv.length) block('Leftovers and portions not accounted, in % of the portions cooked', findLeft(all, sum), 'Only the days with the portions cooked, eaten and left written. Not accounted = cooked − eaten − left. The margin is 5%.', ['Canteen', 'Left over %', 'Not accounted %', 'Portions cooked', 'Days'],

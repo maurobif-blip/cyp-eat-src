@@ -3,7 +3,8 @@
    The first page of the Overview access, in three parts:
    1. To decide: what the numbers ask the office to do, most serious first, each with the canteen, one sentence and what to do; the whole card opens it.
    2. The canteens: four numbers each, since the canteen started (eatOverall): meals a day, left over, not accounted, the food traced least.
-   3. Charts: the same four charts as the Charts sheet of the Excel (eatSummary), each with its answer in one sentence above it.
+   3. Charts: the same three charts as the Charts sheet of the Excel (eatSummary), each with its answer in one sentence above it.
+   Mauro, 8/12: the chart week by week is gone ("settimana in settimana non ha senso": three weeks, the last never over); its code is removed.
    The detail stays in Overview (this week). */
 var WD3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function hmName(c) { return '<span class="' + placeClass(c.id) + ' ovname"><i class="cyp-swatch"></i>' + esc(shown(c.name)) + '</span>'; }
@@ -57,21 +58,14 @@ function homeBoard(db, cs, sum) {
     small('Since each canteen started. Left over and not accounted: share of the portions cooked. Food traced: the food that is written (taken out, or still in the fridge) out of the food that came in; the food traced least is shown. A triangle: not accounted above 5%, food traced under 90%.');
 }
 
-/* ---------- the four charts (the same as the Charts sheet of the Excel) ---------- */
+/* ---------- the three charts (the same as the Charts sheet of the Excel) ---------- */
 function hmChart(id, t, finding, body, how) { return '<figure class="cyp-card hmchart" data-chart="' + id + '"><h3 class="hmchart__t label-caps">' + t + '</h3>' + (finding ? '<p class="hmfind">' + finding + '</p>' : '') + body + (how ? '<figcaption class="small muted">' + how + '</figcaption>' : '') + '</figure>'; }
 /* 1. meals a day by day of the week, one row of bars for each canteen, each on its own scale; the dashed line is its mean */
-/* the answers of the four charts, in words (the Home and the Charts sheet of the Excel say the same) */
+/* the answers of the three charts, in words (the Home and the Charts sheet of the Excel say the same) */
 function findWeekday(cs, sum) {
   var best = null;
   cs.forEach(function (c) { var m = sum.c[c.id].o.meals; if (m.n < 3) return; m.wd.forEach(function (x, i) { if (!x || x.n < 2) return; var r = x.mean / m.mean; if (!best || Math.abs(r - 1) > Math.abs(best.r - 1)) best = { c: c, i: i, v: x.mean, r: r, mean: m.mean }; }); });
   return best && Math.abs(best.r - 1) >= 0.15 ? shown(best.c.name) + ' on ' + WD[best.i] + ': ' + nf(best.v) + ' meals, ' + Math.round(Math.abs(best.r - 1) * 100) + '% ' + (best.r < 1 ? 'fewer' : 'more') + ' than its usual ' + nf(best.mean) + '.' : 'No day of the week stands out.';
-}
-function findWeeks(cs, sum, t) {
-  var cur = eatMonday(t), done = sum.weeks.filter(function (w) { return w !== cur; }); if (done.length < 2) return '';
-  var a = done[done.length - 2], b = done[done.length - 1], big = null;
-  cs.forEach(function (c) { var x = sum.c[c.id].wk[a], y = sum.c[c.id].wk[b]; if (x && y) { var r = y.mean / x.mean - 1; if (!big || Math.abs(r) > Math.abs(big.r)) big = { c: c, r: r, x: x.mean, y: y.mean }; } });
-  if (!big) return '';
-  return Math.abs(big.r) < 0.1 ? 'From the week of ' + hmWeek(a) + ' to the week of ' + hmWeek(b) + ', no canteen changed by more than 10%.' : shown(big.c.name) + ': ' + nf(big.y) + ' meals a day in the week of ' + hmWeek(b) + ', ' + Math.round(Math.abs(big.r) * 100) + '% ' + (big.r < 0 ? 'fewer' : 'more') + ' than the week before (' + nf(big.x) + ').';
 }
 function leftVals(cs, sum) { return cs.filter(function (c) { return sum.c[c.id].o.left.days; }).map(function (c) { var l = sum.c[c.id].o.left; return { c: c, l: l, left: 100 * l.left / l.cooked, una: 100 * l.unacc / l.cooked }; }); }
 function findLeft(cs, sum) {
@@ -99,37 +93,6 @@ function chartWeekday(cs, sum) {
   });
   if (!rows) return '';
   return hmChart('weekday', 'Meals a day, by day of the week', esc(findWeekday(cs, sum)), rows, 'The mean of the days counted on that day of the week. Each canteen on its own scale; the dashed line is its mean.');
-}
-/* 2. meals a day week by week: one line for each canteen, the name at the end of its line; the week not over is a hollow point */
-function chartWeeks(cs, sum, t) {
-  var W = sum.weeks.slice(-6); if (!W.length) return '';
-  var ser = cs.filter(function (c) { return W.some(function (w) { return sum.c[c.id].wk[w]; }); });
-  if (!ser.length) return '';
-  var max = 0; ser.forEach(function (c) { W.forEach(function (w) { var x = sum.c[c.id].wk[w]; if (x && x.mean > max) max = x.mean; }); });
-  var step = max > 150 ? 50 : (max > 60 ? 25 : 10), top = Math.ceil(max * 1.1 / step) * step;
-  var L = 34, R = 124, T = 14, B = 34, Wd = 330, H = 210, pw = Wd - L - R, ph = H - T - B, cur = eatMonday(t);
-  var X = function (i) { return L + (W.length === 1 ? pw / 2 : i * pw / (W.length - 1)); }, Y = function (v) { return T + ph - ph * v / top; };
-  var g = '';
-  for (var v = 0; v <= top; v += step) g += '<line class="hmgrid" x1="' + L + '" x2="' + (L + pw) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/><text class="hmax" x="' + (L - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + v + '</text>';
-  W.forEach(function (w, i) { if (W.length > 4 && (W.length - 1 - i) % 2) return; g += '<text class="hmax" x="' + X(i).toFixed(1) + '" y="' + (H - 16) + '" text-anchor="middle">' + hmWeek(w) + '</text>' + (w === cur ? '<text class="hmax" x="' + X(i).toFixed(1) + '" y="' + (H - 1) + '" text-anchor="middle">so far</text>' : ''); });
-  var ends = [];
-  ser.forEach(function (c) {
-    var pts = [], col = 'var(--place-' + placeClass(c.id).replace('cyp-c-', '') + ')';
-    W.forEach(function (w, i) { var x = sum.c[c.id].wk[w]; if (x) pts.push({ i: i, v: x.mean, n: x.n, w: w }); });
-    var full = pts.filter(function (p) { return p.w !== cur; }), last = pts[pts.length - 1];
-    if (full.length > 1) g += '<polyline class="hmline" style="stroke:' + col + '" points="' + full.map(function (p) { return X(p.i).toFixed(1) + ',' + Y(p.v).toFixed(1); }).join(' ') + '"/>';
-    if (full.length && last.w === cur) { var p0 = full[full.length - 1]; g += '<line class="hmline hmline--dash" style="stroke:' + col + '" x1="' + X(p0.i).toFixed(1) + '" y1="' + Y(p0.v).toFixed(1) + '" x2="' + X(last.i).toFixed(1) + '" y2="' + Y(last.v).toFixed(1) + '"/>'; }
-    pts.forEach(function (p) { g += '<circle class="hmdot' + (p.w === cur ? ' hmdot--open' : '') + '" style="' + (p.w === cur ? 'stroke:' : 'fill:') + col + '" cx="' + X(p.i).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="4.5"><title>' + esc(shown(c.name)) + ', week of ' + hmWeek(p.w) + ': ' + nf(p.v) + ' meals a day (' + plural(p.n, 'day', 'days') + ')</title></circle>'; });
-    ends.push({ c: c, y: Y(last.v), y0: Y(last.v), v: last.v, x: X(last.i), so: last.w === cur ? last.n : 0 });
-  });
-  /* the names at the right, pushed apart so they do not touch */
-  ends.sort(function (a, b) { return a.y - b.y; });
-  for (var k = 1; k < ends.length; k++) { var gap = ends[k - 1].so ? 32 : 17; if (ends[k].y - ends[k - 1].y < gap) ends[k].y = ends[k - 1].y + gap; }
-  /* a line that ends before the last week: a thin dotted line from its last point to its name */
-  ends.forEach(function (e) { if (e.x < L + pw - 1 || Math.abs(e.y - e.y0) > 2) g += '<line class="hmlead" x1="' + (e.x + 6).toFixed(1) + '" y1="' + e.y0.toFixed(1) + '" x2="' + (L + pw + 7) + '" y2="' + e.y.toFixed(1) + '"/>';
-    g += '<text class="hmlab" x="' + (L + pw + 10) + '" y="' + (e.y + 4).toFixed(1) + '"><tspan font-weight="600">' + nf(e.v) + '</tspan> ' + esc(shown(e.c.name)) + (e.so ? '<tspan class="hmax" x="' + (L + pw + 10) + '" dy="15">' + plural(e.so, 'day', 'days') + ' so far</tspan>' : '') + '</text>'; });
-  var leg = '<div class="hmleg">' + ser.map(function (c) { return hmName(c); }).join('') + '</div>';
-  return hmChart('weeks', 'Meals a day, week by week', esc(findWeeks(cs, sum, t)), '<svg class="hmsvg" viewBox="0 0 ' + Wd + ' ' + H + '" role="img" aria-label="Meals a day, week by week">' + g + '</svg>' + leg, 'The mean of the days counted in each week. The last week is not over: its point is hollow.');
 }
 /* 3. leftovers: for each canteen two bars, left over and not accounted, in % of the portions cooked; the margin of 5% is the dashed line */
 function chartLeft(cs, sum) {
@@ -165,7 +128,7 @@ SCREENS.home = function () {
   var out = '<div class="pagehead"><h1 class="heading-2">Home</h1><span class="muted">' + dayName(t) + '</span></div>';
   out += h2('To decide') + homeTodoHtml(db, cs, t);
   out += h2('The canteens') + homeBoard(db, cs, sum);
-  var ch = chartWeekday(cs, sum) + chartWeeks(cs, sum, t) + chartLeft(cs, sum) + chartTraced(db, cs, sum);
+  var ch = chartWeekday(cs, sum) + chartLeft(cs, sum) + chartTraced(db, cs, sum);
   if (ch) out += h2('Charts') + '<div class="hmcharts">' + ch + '</div>';
   return out + '<div class="two">' + btn('This week, canteen by canteen', 'data-a="go" data-to="overview"', '', 'cal') + btn('Export all data in Excel', 'data-a="export"', '', 'down') + '</div>' +
     '<p class="small muted center">CYP EAT ' + EAT_VERSION + (S.lastSync ? ' · updated ' + new Date(S.lastSync).toTimeString().slice(0, 5) : '') + '</p>';
