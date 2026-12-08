@@ -54,7 +54,7 @@ with sync_playwright() as pw:
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
         p.locator('[data-a="mode"][data-m="delivery"]').click(); pin(p, '5555'); look(p, '13b_snap', tag); p.locator('main [data-to="deliver"]').click(); p.wait_for_timeout(150); look(p, '14_deliver', tag); p.locator('main .bk').click(); p.wait_for_timeout(150); p.locator('[data-a="dvHand"]').click(); look(p, '15_note', tag)
         p.locator('[data-a="switchAsk"]').click(); p.wait_for_timeout(200)
-        p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876', start=False); look(p, '16_overview', tag)
+        p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876', start=False); look(p, '16a_home', tag); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300); look(p, '16_overview', tag)
         # beta 1.30: a canteen is a page, a day of a canteen is a page
         p.locator('a.ovc[data-id="MIN"]').click(); look(p, '17_overview_centre', tag); p.locator('main .ovdays [data-a="ovDay"], main tr[data-a="ovDay"]').nth(3).click(); look(p, '17b_overview_day', tag)
         p.locator('main .bk').click(); p.wait_for_timeout(200); p.locator('main .bk').click(); p.wait_for_timeout(300)
@@ -65,10 +65,10 @@ with sync_playwright() as pw:
         assert not errs, errs; ctx.close()
     # the overview on a computer: the pages in the second row of the bar, the three numbers in a row, a table for the plates
     ctx = br.new_context(viewport={'width': 1280, 'height': 800}); ctx.add_init_script(CLOCK); p = ctx.new_page()
-    p.goto(B + '/?db=' + code); p.wait_for_timeout(900); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(900)
+    p.goto(B + '/?db=' + code); p.wait_for_timeout(900); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(900); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(400)
     # beta 1.40: the sections after the canteens are closed; open them all for the picture
     while p.locator('.ovfold__b[aria-expanded="false"]').count(): p.locator('.ovfold__b[aria-expanded="false"]').first.click(); p.wait_for_timeout(100)
-    assert p.locator('.cyp-nav:not(.cyp-nav--chapters) a').count() == 2 and p.locator('.cyp-nav--chapters').count() == 0 and p.locator('.cyp-tabbar').count() == 0 and p.locator('.ovtiles .cyp-stat').count() >= 1 and p.locator('.cyp-table').count() >= 3 and p.evaluate("document.querySelector('main').offsetWidth") == 1200
+    assert p.locator('.cyp-nav:not(.cyp-nav--chapters) a').count() == 3 and p.locator('.cyp-nav--chapters').count() == 0 and p.locator('.cyp-tabbar').count() == 0 and p.locator('.ovtiles .cyp-stat').count() >= 1 and p.locator('.cyp-table').count() >= 3 and p.evaluate("document.querySelector('main').offsetWidth") == 1200
     p.screenshot(path='/tmp/look_computer_overview.png', full_page=True)
     p.locator('tr[data-a="ovOpen"][data-id="MIN"]').first.click(); p.wait_for_timeout(600); assert p.locator('[data-check="MIN"] .cyp-table').count() == 1
     p.screenshot(path='/tmp/look_computer_store.png', full_page=True); br.close()

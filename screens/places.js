@@ -63,7 +63,7 @@ function backTarget() {
 /* the first page of each access: the overview, the two choices of the Deliveries access, the Daily page of the day chosen */
 A.home = function () {
   if (!S.sess || S.modal) return;
-  var m = S.sess.mode, to = m === 'admin' ? 'overview' : (m === 'delivery' ? 'snap' : (S.sess.centre ? 'today' : 'centre'));
+  var m = S.sess.mode, to = m === 'admin' ? 'home' : (m === 'delivery' ? 'snap' : (S.sess.centre ? 'today' : 'centre'));
   if (m === 'admin') { S.ovC = ''; S.ovD = ''; S.scrollAt = {}; }
   if (m === 'delivery') S.dv = { step: 'start' };
   S.hist = []; if (S.scr === to) render(); else go(to, true); try { window.scrollTo(0, 0); } catch (e) {}

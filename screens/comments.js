@@ -50,32 +50,82 @@ function zipStore(files) {
 }
 function xmlEsc(x) { return String(x == null ? '' : x).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function colName(i) { var s = ''; i++; while (i > 0) { var m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = (i - 1 - m) / 26; } return s; }
-function sheetXml(sh) {
-  var rows = [sh.head].concat(sh.rows), widths = sh.head.map(function (x) { return String(x).length; }), out = '';
+function sheetXml(sh, drawing) {
+  var rows = [sh.head].concat(sh.rows), widths = sh.head.map(function (x) { return String(x).length; }), out = '', bold = sh.bold || {};
   rows.forEach(function (row, r) {
-    out += '<row r="' + (r + 1) + '">';
+    out += '<row r="' + (r + 1) + '"' + (sh.plain ? ' ht="15" customHeight="1"' : '') + '>';
     row.forEach(function (v, c) {
       var ref = colName(c) + (r + 1), len = String(v == null ? '' : v).length;
-      if (len > widths[c]) widths[c] = len;
+      if (len > (widths[c] || 0) && !(sh.wrapRow || {})[r]) widths[c] = len;
       if (v == null || v === '') return;
       if (typeof v === 'number' && isFinite(v)) out += '<c r="' + ref + '"><v>' + v + '</v></c>';
-      else out += '<c r="' + ref + '" t="inlineStr"' + (r === 0 ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
+      else out += '<c r="' + ref + '" t="inlineStr"' + (r === 0 || bold[r] ? ' s="1"' : '') + '><is><t xml:space="preserve">' + xmlEsc(v) + '</t></is></c>';
     });
     out += '</row>';
   });
+  if (sh.widths) widths = sh.widths;
   var cols = widths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + Math.min(60, Math.max(8, w + 2)) + '" customWidth="1"/>'; }).join('');
-  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + out + '</sheetData><autoFilter ref="A1:' + colName(sh.head.length - 1) + rows.length + '"/></worksheet>';
+  /* beta 1.51: the Charts sheet has no frozen first row and no filter; its drawing holds the charts */
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView workbookViewId="0"' + (sh.plain ? '/>' : '><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView>') + '</sheetViews>' + (sh.plain ? '<sheetFormatPr defaultRowHeight="15" customHeight="1"/>' : '') + '<cols>' + cols + '</cols><sheetData>' + out + '</sheetData>' + (sh.plain ? '' : '<autoFilter ref="A1:' + colName(sh.head.length - 1) + rows.length + '"/>') + (drawing ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+}
+/* beta 1.51 (Mauro, 8/12: "un excel con un data analysis sheet con grafici e tabelle", "deve essere chiarissimo"): a chart of DrawingML,
+   its numbers taken from the cells of its table (and kept in the file, so a phone viewer shows them without computing).
+   k: col (columns), bar (bars across), line. cats: the rows of the categories in column c0; series: a column each, with its colour */
+function chartXml(sheet, k) {
+  var C = 'http://schemas.openxmlformats.org/drawingml/2006/chart', A = 'http://schemas.openxmlformats.org/drawingml/2006/main', q = "'" + sheet.replace(/'/g, "''") + "'!";
+  function ref(c, r1, r2) { return q + '$' + colName(c) + '$' + (r1 + 1) + (r2 == null ? '' : ':$' + colName(c) + '$' + (r2 + 1)); }
+  function txt(t, sz, b) { return '<c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="' + sz + '" b="' + (b ? 1 : 0) + '"/></a:pPr><a:r><a:rPr lang="en-GB" sz="' + sz + '" b="' + (b ? 1 : 0) + '"/><a:t>' + xmlEsc(t) + '</a:t></a:r></a:p></c:rich></c:tx>'; }
+  function strCache(list) { return '<c:strCache><c:ptCount val="' + list.length + '"/>' + list.map(function (v, i) { return '<c:pt idx="' + i + '"><c:v>' + xmlEsc(v) + '</c:v></c:pt>'; }).join('') + '</c:strCache>'; }
+  function numCache(list) { return '<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="' + list.length + '"/>' + list.map(function (v, i) { return v == null || v === '' ? '' : '<c:pt idx="' + i + '"><c:v>' + v + '</c:v></c:pt>'; }).join('') + '</c:numCache>'; }
+  function ln(col, w, dash) { return '<a:ln w="' + w + '"' + (k.kind === 'line' ? ' cap="rnd"' : '') + '><a:solidFill><a:srgbClr val="' + col + '"/></a:solidFill>' + (dash ? '<a:prstDash val="dash"/>' : '') + '<a:round/></a:ln>'; }
+  var line = k.kind === 'line', n = k.cats.length, r1 = k.r0, r2 = k.r0 + n - 1;
+  var sers = k.series.map(function (x, i) {
+    var sp = line ? '<c:spPr>' + ln(x.color, 28575) + '</c:spPr><c:marker><c:symbol val="circle"/><c:size val="7"/><c:spPr><a:solidFill><a:srgbClr val="' + x.color + '"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr></c:marker>'
+      : '<c:spPr>' + (x.pattern ? '<a:pattFill prst="wdUpDiag"><a:fgClr><a:srgbClr val="' + x.color + '"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>' : '<a:solidFill><a:srgbClr val="' + x.color + '"/></a:solidFill>') + '<a:ln w="6350"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr><c:invertIfNegative val="0"/>';
+    var lbl = x.noLabel ? '' : '<c:dLbls><c:numFmt formatCode="' + (k.fmt || '0') + '" sourceLinked="0"/><c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900" b="1"><a:solidFill><a:srgbClr val="14213D"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr><c:dLblPos val="' + (line ? 't' : (k.stacked ? 'ctr' : 'outEnd')) + '"/><c:showLegendKey val="0"/><c:showVal val="1"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>';
+    return '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx><c:strRef><c:f>' + ref(x.c, k.hr) + '</c:f>' + strCache([x.name]) + '</c:strRef></c:tx>' + sp + lbl +
+      '<c:cat><c:strRef><c:f>' + ref(k.c0, r1, r2) + '</c:f>' + strCache(k.cats) + '</c:strRef></c:cat><c:val><c:numRef><c:f>' + ref(x.c, r1, r2) + '</c:f>' + numCache(x.values) + '</c:numRef></c:val>' + (line ? '<c:smooth val="0"/>' : '') + '</c:ser>';
+  }).join('');
+  var grid = '<c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="D5DBE6"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>';
+  var axTx = '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"><a:solidFill><a:srgbClr val="4A5568"/></a:solidFill></a:defRPr></a:pPr><a:endParaRPr lang="en-GB"/></a:p></c:txPr>';
+  var axLn = '<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="8A94A6"/></a:solidFill></a:ln></c:spPr>';
+  var horiz = k.kind === 'bar';
+  var body = line ? '<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' + sers + '<c:marker val="1"/><c:axId val="501"/><c:axId val="502"/></c:lineChart>'
+    : '<c:barChart><c:barDir val="' + (horiz ? 'bar' : 'col') + '"/><c:grouping val="' + (k.stacked ? 'stacked' : 'clustered') + '"/><c:varyColors val="0"/>' + sers + '<c:gapWidth val="' + (k.stacked ? 60 : 80) + '"/>' + (k.stacked ? '<c:overlap val="100"/>' : '<c:overlap val="-10"/>') + '<c:axId val="501"/><c:axId val="502"/></c:barChart>';
+  var cat = '<c:catAx><c:axId val="501"/><c:scaling><c:orientation val="' + (horiz ? 'maxMin' : 'minMax') + '"/></c:scaling><c:delete val="0"/><c:axPos val="' + (horiz ? 'l' : 'b') + '"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>' + axLn + axTx + '<c:crossAx val="502"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>';
+  var val = '<c:valAx><c:axId val="502"/><c:scaling><c:orientation val="minMax"/>' + (k.max != null ? '<c:max val="' + k.max + '"/>' : '') + '<c:min val="0"/></c:scaling><c:delete val="0"/><c:axPos val="' + (horiz ? 'b' : 'l') + '"/>' + grid +
+    (k.axis ? '<c:title>' + txt(k.axis, 900, false) + '<c:overlay val="0"/></c:title>' : '') + '<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr>' + axTx + '<c:crossAx val="501"/><c:crosses val="' + (horiz ? 'max' : 'autoZero') + '"/><c:crossBetween val="between"/></c:valAx>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="' + C + '" xmlns:a="' + A + '" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><c:roundedCorners val="0"/><c:chart><c:title>' + txt(k.title, 1200, true) + '<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>' + body + cat + val +
+    '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/>' + axTx + '</c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
+}
+function drawingXml(charts) {
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + charts.map(function (k, i) {
+    return '<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>' + k.at[0] + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + k.at[1] + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>' + k.at[2] + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + k.at[3] + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>' +
+      '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (i + 2) + '" name="' + xmlEsc(k.title) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId' + (i + 1) + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
+  }).join('') + '</xdr:wsDr>';
 }
 function makeXlsx(sheets) {
   var X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/relationships';
-  var files = [];
-  files.push({ name: '[Content_Types].xml', text: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map(function (sh, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>' });
-  files.push({ name: '_rels/.rels', text: X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
-  files.push({ name: 'xl/workbook.xml', text: X + '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><bookViews><workbookView/></bookViews><sheets>' + sheets.map(function (sh, i) { return '<sheet name="' + xmlEsc(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
-  files.push({ name: 'xl/_rels/workbook.xml.rels', text: X + '<Relationships xmlns="' + P + '">' + sheets.map(function (sh, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>' });
-  files.push({ name: 'xl/styles.xml', text: X + '<styleSheet xmlns="' + M + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
-  sheets.forEach(function (sh, i) { files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: sheetXml(sh) }); });
-  return zipStore(files);
+  var files = [], ov = '', nd = 0, nc = 0;
+  sheets.forEach(function (sh, i) {
+    var ch = sh.charts || [];
+    files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', text: sheetXml(sh, ch.length) });
+    ov += '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+    if (!ch.length) return;
+    nd++; var d = nd, rels = '';
+    files.push({ name: 'xl/worksheets/_rels/sheet' + (i + 1) + '.xml.rels', text: X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/drawing" Target="../drawings/drawing' + d + '.xml"/></Relationships>' });
+    files.push({ name: 'xl/drawings/drawing' + d + '.xml', text: drawingXml(ch) });
+    ov += '<Override PartName="/xl/drawings/drawing' + d + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+    ch.forEach(function (k, j) { nc++; files.push({ name: 'xl/charts/chart' + nc + '.xml', text: chartXml(sh.name, k) }); rels += '<Relationship Id="rId' + (j + 1) + '" Type="' + R + '/chart" Target="../charts/chart' + nc + '.xml"/>'; ov += '<Override PartName="/xl/charts/chart' + nc + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>'; });
+    files.push({ name: 'xl/drawings/_rels/drawing' + d + '.xml.rels', text: X + '<Relationships xmlns="' + P + '">' + rels + '</Relationships>' });
+  });
+  var head = [];
+  head.push({ name: '[Content_Types].xml', text: X + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + ov + '</Types>' });
+  head.push({ name: '_rels/.rels', text: X + '<Relationships xmlns="' + P + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="xl/workbook.xml"/></Relationships>' });
+  head.push({ name: 'xl/workbook.xml', text: X + '<workbook xmlns="' + M + '" xmlns:r="' + R + '"><bookViews><workbookView/></bookViews><sheets>' + sheets.map(function (sh, i) { return '<sheet name="' + xmlEsc(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>' });
+  head.push({ name: 'xl/_rels/workbook.xml.rels', text: X + '<Relationships xmlns="' + P + '">' + sheets.map(function (sh, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + R + '/styles" Target="styles.xml"/></Relationships>' });
+  head.push({ name: 'xl/styles.xml', text: X + '<styleSheet xmlns="' + M + '"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>' });
+  return zipStore(head.concat(files));
 }
 function saveFile(name, blob) { try { var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { S.notice = 'This screen cannot save files.'; render(); } }
 function exportXlsx() {
@@ -187,7 +237,55 @@ function exportXlsx() {
       if (f.maybe) ana.rows.push([nm, it.name + ' maybe on days not written', Math.round(100 * f.maybe / f.total), '%', f.maybe + ' ' + it.unit + ' on ' + o.store.noFood.join(', ')]);
     });
   });
-  saveFile('CYP-EAT_' + todayStr() + '.xlsx', makeXlsx([ana, people, pday, day].concat(food.rows.length ? [food] : []).concat([rec]).concat(plans.rows.length ? [plans] : []).concat([end, chk, stock, com])));
+  saveFile('CYP-EAT_' + todayStr() + '.xlsx', makeXlsx([chartSheet(db), ana, people, pday, day].concat(food.rows.length ? [food] : []).concat([rec]).concat(plans.rows.length ? [plans] : []).concat([end, chk, stock, com])));
+}
+
+/* beta 1.51 (Mauro, 8/12: "grafici e tabelle, deve essere chiarissimo"): the first sheet, Charts. The four charts of the Home, one under the
+   other, each under its table: the title, the answer in one sentence, how it is counted, the table, then the chart (its numbers are the table's) */
+var XL_HEX = { LUI: '3A5EA8', MIN: 'ECC000', NKW: '319536', MCU: 'AEB616', UKU: 'A17B1A' };
+function chartSheet(db) {
+  var t = todayStr(), all = canteens(db), sum = eatSummary(db, all.map(function (c) { return c.id; }), t), cur = eatMonday(t);
+  var sh = { name: 'Charts', head: ['CYP EAT: the canteens in four charts, ' + dayName(t)], rows: [], bold: {}, plain: true, widths: [30, 14, 14, 14, 14, 14, 14, 14], charts: [] };
+  function push(r, b) { if (b) sh.bold[sh.rows.length + 1] = 1; sh.rows.push(r); return sh.rows.length; }   /* the sheet row (0 = head) of the row pushed */
+  function hex(c) { return XL_HEX[c.id] || '8A94A6'; }
+  push(['Each chart shows the table just above it. The details are in the next sheets (Analysis, Portions a day, Store check by week).']);
+  push(['']);
+  function block(title, answer, how, head, rows, k) {
+    push([title], true); if (answer) push([answer]); push([how]);
+    var hr = push(head, true), r0 = hr + 1; rows.forEach(function (r) { push(r); });
+    k.title = title; k.hr = hr; k.r0 = r0; k.c0 = 0; k.cats = rows.map(function (r) { return String(r[0]); });
+    k.series.forEach(function (x) { x.values = rows.map(function (r) { return r[x.c]; }); });
+    var top = sh.rows.length + 1; k.at = [0, top, 7, top + 20]; sh.charts.push(k);
+    for (var i = 0; i < 22; i++) push(['']);
+  }
+  var r1 = function (x) { return Math.round(x * 10) / 10; }, ord = [1, 2, 3, 4, 5, 6, 0];
+  /* 1. meals a day by day of the week */
+  var cs1 = all.filter(function (c) { return sum.c[c.id].o.meals.n; });
+  if (cs1.length) {
+    var days = ord.filter(function (i) { return cs1.some(function (c) { return sum.c[c.id].o.meals.wd[i]; }); });
+    block('Meals a day, by day of the week', findWeekday(all, sum), 'The mean of the days counted on that day of the week, since each canteen started.', ['Day'].concat(cs1.map(function (c) { return shown(c.name); })),
+      days.map(function (i) { return [WD[i]].concat(cs1.map(function (c) { var x = sum.c[c.id].o.meals.wd[i]; return x ? Math.round(x.mean) : ''; })); }),
+      { kind: 'col', axis: 'meals a day', series: cs1.map(function (c, j) { return { name: shown(c.name), c: j + 1, color: hex(c) }; }) });
+  }
+  /* 2. meals a day week by week */
+  var W = sum.weeks, cs2 = all.filter(function (c) { return W.some(function (w) { return sum.c[c.id].wk[w]; }); });
+  if (cs2.length && W.length) block('Meals a day, week by week', findWeeks(all, sum, t), 'The mean of the days counted in each week. The last week is not over.', ['Week of'].concat(cs2.map(function (c) { return shown(c.name); })),
+    W.map(function (w) { return [hmWeek(w) + (w === cur ? ' (so far)' : '')].concat(cs2.map(function (c) { var x = sum.c[c.id].wk[w]; return x ? Math.round(x.mean) : ''; })); }),
+    { kind: 'line', axis: 'meals a day', series: cs2.map(function (c, j) { return { name: shown(c.name), c: j + 1, color: hex(c) }; }) });
+  /* 3. leftovers */
+  var lv = leftVals(all, sum);
+  if (lv.length) block('Leftovers and portions not accounted, in % of the portions cooked', findLeft(all, sum), 'Only the days with the portions cooked, eaten and left written. Not accounted = cooked − eaten − left. The margin is 5%.', ['Canteen', 'Left over %', 'Not accounted %', 'Portions cooked', 'Days'],
+    lv.map(function (x) { return [shown(x.c.name), r1(x.left), r1(x.una), x.l.cooked, x.l.days]; }),
+    { kind: 'bar', axis: '% of the portions cooked', fmt: '0.0', max: Math.max(10, Math.ceil(Math.max.apply(null, lv.map(function (x) { return Math.max(x.left, Math.abs(x.una)); })) / 5) * 5), series: [{ name: 'Left over %', c: 1, color: '0091D5' }, { name: 'Not accounted %', c: 2, color: '0A2A5C' }] });
+  /* 4. food traced */
+  var tr = [];
+  all.forEach(function (c) { var o = sum.c[c.id].o; if (!o.store) return; db.items.forEach(function (it) { var f = o.food[it.id]; if (!f || !f.total || f.pct == null) return;
+    tr.push([shown(c.name) + ', ' + it.name.toLowerCase(), f.pct, f.pctMaybe - f.pct, Math.max(0, 100 - f.pctMaybe), Math.round(f.total * 100) / 100, it.unit, dayName(o.store.startDate), dayName(o.store.endDate)]); }); });
+  if (tr.length) block('Food traced, in % of the food that came in', findTraced(db, all, sum), 'Between the first and the last fridge count: written = taken out (each day) + left in the fridge; maybe = what fits in the days with nothing written; the rest is not written anywhere. Under 90% is to check.',
+    ['Canteen and food', 'Written %', 'Maybe %', 'Not written %', 'Came in', 'Unit', 'From', 'To'], tr,
+    { kind: 'bar', stacked: true, max: 100, fmt: '0;-0;;', axis: '% of the food that came in', series: [{ name: 'Written %', c: 1, color: '0B5FA5' }, { name: 'Maybe %', c: 2, color: '0091D5', pattern: true }, { name: 'Not written %', c: 3, color: 'D5DBE6' }] });
+  if (!sh.charts.length) push(['Nothing counted yet.']);
+  return sh;
 }
 
 /* ===================== events ===================== */

@@ -4,7 +4,7 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__)) + '/'
 R = os.path.dirname(HERE.rstrip('/')) + '/src/'
 # base.js: state, storage, PIN hash; icons.js; then the screens, one file for each group, as before
-ORDER = ['base.js', 'icons.js', 'a.js', 'c.js', 'd.js', 'e.js', 'f.js', 'g.js', 'h.js', 'i.js', 'j.js', 'k.js', 'l.js', 'm.js', 'n.js', 'o.js', 'places.js', 'comments.js']
+ORDER = ['base.js', 'icons.js', 'a.js', 'c.js', 'd.js', 'e.js', 'f.js', 'g.js', 'h.js', 'i.js', 'j.js', 'k.js', 'l.js', 'm.js', 'n.js', 'o.js', 'home.js', 'places.js', 'comments.js']
 def piece(f):
     t = open(HERE + f).read()
     return t[:-1] if t.endswith('\n') else t

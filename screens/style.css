@@ -178,4 +178,72 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 .inboxrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; padding: 8px 0; min-height: 56px; cursor: pointer; font: inherit; color: inherit; }
 .inboxthumb { width: 56px; height: 72px; object-fit: cover; border-radius: 6px; background: var(--cyp-surface-2, #eee); flex: none; }
 .ovbig { font-size: 1.375rem; line-height: 1; }
+/* beta 1.51: Home (decisions, the canteens, the charts) */
+.hmtodo { display: grid; gap: var(--space-3); }
+.hmtodo__card { display: flex; flex-direction: column; gap: var(--space-2); text-decoration: none; color: inherit; border-left: 6px solid var(--line-strong); padding: var(--space-3) var(--space-4); }
+.hmtodo--0 { border-left-color: var(--danger); background: var(--danger-soft); }
+.hmtodo--1 { border-left-color: #c58a00; background: var(--warn-soft); }
+.hmtodo--2 { border-left-color: var(--line-strong); }
+.hmtodo--3 { border-left-color: var(--line); }
+.hmtodo__top { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.hmtodo__top .cyp-go { margin-left: auto; }
+.hmtodo__text { font-size: 1rem; line-height: 1.4; }
+.hmtodo__do { display: flex; align-items: center; gap: var(--space-1); font-weight: 700; }
+.hmtodo__do .cyp-icon { width: 18px; height: 18px; flex: none; }
+.hmcalm { display: flex; gap: var(--space-3); align-items: center; padding: var(--space-4); background: var(--ok-soft); color: var(--ok); border-radius: var(--radius-control); }
+.hmcalm span { color: var(--ink); }
+.hmcalm .cyp-icon { width: 28px; height: 28px; flex: none; }
+.hmboard { padding: 0; gap: 0; }
+.hmrow { display: block; padding: var(--space-3) var(--space-4); text-decoration: none; color: inherit; border-top: 1px solid var(--line); min-height: var(--touch-min); }
+.hmrow:first-child { border-top: 0; }
+.hmrow:hover, .hmrow:focus-visible { background: var(--surface-soft); }
+.hmrow__head { display: flex; align-items: center; gap: var(--space-2); }
+.hmrow__head .ovname { flex: 0 1 auto; }
+.hmrow__head .small { flex: 1; text-align: right; margin: 0; }
+.hmrow__figs { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); margin-top: var(--space-2); }
+.hmfig { display: flex; flex-direction: column; min-width: 0; }
+.hmfig b { font-size: 1.375rem; line-height: 1.1; display: inline-flex; align-items: center; gap: 2px; }
+.hmfig > span { font-size: 0.75rem; color: var(--ink-muted); line-height: 1.2; }
+.hmfig--warn, .hmfig--warn b { color: var(--warn); }
+.hmfig .cyp-icon, .hmmeter b .cyp-icon { width: 16px; height: 16px; }
+.hmcharts { display: grid; gap: var(--space-4); }
+@media (min-width: 900px) { .hmcharts { grid-template-columns: 1fr 1fr; } }
+.hmchart { margin: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.hmchart__t { margin: 0; color: var(--ink-muted); font-size: 0.8125rem; }
+.hmfind { margin: 0 0 var(--space-2); font-weight: 700; font-size: 1.125rem; line-height: 1.35; }
+.hmlead { stroke: var(--line-strong); stroke-width: 1; stroke-dasharray: 2 3; }
+.hmchart figcaption { margin: 0; }
+.hmwd + .hmwd, .hmlrow + .hmlrow { border-top: 1px solid var(--line); padding-top: var(--space-3); }
+.hmwd__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); margin-bottom: var(--space-2); }
+.hmwd__bars { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; height: 112px; padding-top: 18px; }
+.hmwd__col { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding-bottom: 20px; }
+.hmwd__col i { display: block; width: 100%; max-width: 36px; background: var(--c); border-radius: 4px 4px 0 0; box-shadow: inset 0 0 0 1px rgba(20, 33, 61, 0.18); }
+.hmwd__v { font-size: 0.8125rem; font-weight: 700; line-height: 1; margin-bottom: 3px; }
+.hmwd__d { position: absolute; bottom: 0; font-size: 0.75rem; color: var(--ink-muted); }
+.hmwd__mean { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--ink); opacity: 0.55; z-index: 1; pointer-events: none; }
+.hmsvg { width: 100%; max-width: 440px; height: auto; display: block; overflow: visible; }
+.hmgrid { stroke: var(--line); stroke-width: 1; }
+.hmax { font-size: 13px; fill: var(--ink-muted); }
+.hmlab { font-size: 14px; fill: var(--ink); }
+.hmline { fill: none; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.hmline--dash { stroke-dasharray: 4 4; opacity: 0.6; }
+.hmdot { stroke: var(--surface); stroke-width: 2; }
+.hmdot--open { fill: var(--surface); stroke-width: 2.5; }
+.hmleg { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: 0.8125rem; }
+.hmleg .ovname { font-weight: 400; }
+.hmkey { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink-muted); }
+.hmkey i { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+.hmkey .hmkey__m { width: 0; height: 14px; border-left: 2px dashed var(--ink); border-radius: 0; }
+.hmlb, .hmmeter { display: grid; grid-template-columns: 7.5em 1fr 3.6em; align-items: center; gap: var(--space-2); margin-top: var(--space-2); font-size: 0.875rem; }
+.hmlb b, .hmmeter b { text-align: right; display: inline-flex; justify-content: flex-end; align-items: center; gap: 2px; }
+.hmlb__t, .hmmeter__t { position: relative; height: 14px; background: var(--surface-soft); border-radius: 4px; display: flex; }
+.hmlb__t > i:not(.hmlb__m), .hmmeter__a, .hmmeter__b { display: block; height: 100%; }
+.hmlb__t > i:not(.hmlb__m) { border-radius: 0 4px 4px 0; }
+.hmlb--left { background: var(--blue-sky); }
+.hmlb--una { background: var(--navy); }
+.hmlb__m, .hmmeter__90 { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed var(--ink); z-index: 1; }
+.hmmeter__90 { left: 90%; }
+.hmmeter__a { background: var(--blue); border-radius: 4px 0 0 4px; }
+.hmmeter__b { background: repeating-linear-gradient(135deg, var(--blue-sky) 0 3px, #cfe8f5 3px 6px); }
+.hmkey i.hmmeter__a { border-radius: 2px; }
 </style>

@@ -85,7 +85,8 @@ with sync_playwright() as pw:
     assert '{' not in p.inner_text('body') and 'beta 1.' not in p.inner_text('body').split('CYP EAT beta')[0], p.inner_text('body')[:300]   # beta 1.30: no text of the style on the page (1.29 showed it)
     pin(p, '1111'); assert '400' in p.evaluate("window.__vibs"), p.evaluate("window.__vibs")
     assert 'Wrong PIN. Try again.' in body(p) and p.locator('.dots .f').count() == 0 and p.locator('.keys button[data-k="ok"]').is_disabled(); shot(p, '02b_wrong_pin')
-    pin(p, '9876', start=False); dayOpen(p); t = body(p); assert 'Overview' in t and 'Week of 16/11/2026' in t and 'Canteens this week' in t and p.locator('.cyp-ground').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:300]
+    pin(p, '9876', start=False); dayOpen(p); t = body(p); assert p.inner_text('main h1') == 'Home' and 'To decide' in t and 'The canteens' in t, t[:300]   # beta 1.51: the Overview access opens on Home
+    shot(p, '02c_home'); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(250); t = body(p); assert 'Overview' in t and 'Week of 16/11/2026' in t and 'Canteens this week' in t and p.locator('.cyp-ground').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:300]
     shot(p, '02c_overview_empty')
     p.locator('nav [data-to="settings"]').click(); p.wait_for_timeout(150)
     dayOpen(p); t = body(p); assert 'Users' in t and 'Centres and meals' in t and 'Photo reader' in t and 'Add a name' not in t, t[:600]
@@ -592,7 +593,7 @@ with sync_playwright() as pw:
     assert db['comments'][0]['byName'] == 'Anna Test' and db['comments'][0]['screen'] == 'people · Lunch', db['comments'][0]
     # ---- overview
     signout(p)
-    p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(800)
+    p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(800); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
     # beta 1.11 (Mauro, 26/11): one page for accountability, no cover and no chapters: four numbers, the canteens with a verdict and their days, what to check, the food, the last weeks
     dayOpen(p); t = body(p); assert 'Canteens this week' in t and 'To check' in t and 'Food this week' in t and 'Last four weeks' in t and p.locator('[data-a="ovStart"]').count() == 0 and p.locator('.cyp-nav--chapters').count() == 0, t[:900]
     assert p.locator('.ovtiles a.ovlink[data-to="deliveries"]').count() >= 1 and p.locator('a.ovc').count() == 4 and p.locator('a.ovc.cyp-c-minsundu .dg').count() == 7, p.locator('a.ovc').count()
@@ -633,8 +634,9 @@ with sync_playwright() as pw:
     assert p.evaluate("S.depth") == 1, p.evaluate("S.depth")   # overview (top, no step) > canteen (1) > day (2) > Back (1)
     # beta 1.29 (Mauro, 1/12: "quando premi sul logo in alto a sinistra devo ritornare in home"): the wordmark goes back to the top of the overview
     p.locator('main .ovdays [data-a="ovDay"], main tr[data-a="ovDay"]').first.click(); p.wait_for_timeout(300); p.locator('button.eat-home').click(); p.wait_for_timeout(300)
-    assert p.evaluate("S.scr") == 'overview' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0
+    assert p.evaluate("S.scr") == 'home' and p.evaluate("window.scrollY") == 0 and p.locator('main .bk').count() == 0   # beta 1.51: the wordmark opens Home
     assert p.evaluate("S.depth") == 0 and p.evaluate("S.hist.length") == 0   # the wordmark takes back the steps of the phone too
+    p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
     p.locator('a.ovc.cyp-c-minsundu .dg--done').click(); p.wait_for_timeout(400); assert p.evaluate("S.scr") == 'ovday'
     # beta 1.45 (Mauro, 4/12): the comment of the day is read; the numbers found go in the data with one tap
     for _ in range(30):
@@ -696,7 +698,9 @@ with sync_playwright() as pw:
     dl.value.save_as('/tmp/eat_export.xlsx')
     # beta 1.11 (first review of the export, 26/11): People only Lunch or Dinner, the time only; Menu in columns, head cook, chicken pieces in a column
     import openpyxl, re
-    wb = openpyxl.load_workbook('/tmp/eat_export.xlsx'); assert wb.sheetnames[:4] == ['Analysis', 'People', 'Portions a day', 'Menu'], wb.sheetnames   # beta 1.50: the analysis first
+    wb = openpyxl.load_workbook('/tmp/eat_export.xlsx'); assert wb.sheetnames[:5] == ['Charts', 'Analysis', 'People', 'Portions a day', 'Menu'], wb.sheetnames   # beta 1.51: the charts first, then the analysis
+    import zipfile; zn = zipfile.ZipFile('/tmp/eat_export.xlsx').namelist(); chs = [n for n in zn if n.startswith('xl/charts/chart')]
+    ct = [[c.value for c in r] for r in wb['Charts'].iter_rows()]; assert 'Meals a day, by day of the week' in [r[0] for r in ct] and len(chs) >= 2 and 'xl/drawings/drawing1.xml' in zn, (chs, [r[0] for r in ct][:12])
     an = [[c.value for c in r] for r in wb['Analysis'].iter_rows()]; assert an[0] == ['Canteen', 'Measure', 'Value', 'Unit', 'Detail'] and any(r[1] == 'Meals a day, mean' for r in an[1:]), an[:6]
     pr = [r for r in wb['People'].iter_rows(min_row=2, values_only=True)]
     assert set(r[3] for r in pr) <= {'Lunch', 'Dinner'} and all(r[9] in (None, '') or re.fullmatch(r'\d\d:\d\d', str(r[9])) for r in pr), pr[:6]
@@ -809,7 +813,7 @@ with sync_playwright() as pw:
     import os
     if os.environ.get('EAT_KEEP'): br.close(); print('errors:', [e for e in errors if 'ERR_INTERNET_DISCONNECTED' not in e]); print('UI test passed (data kept)'); sys.exit(0)
     # start clean before the real use: the overview removes the tests, the delivery notes stay, and a phone drops the tests at its next sync
-    signout(p); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(500)
+    signout(p); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(500); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
     db = json.loads(urllib.request.urlopen(B + '/__dump').read()); notes0 = sorted(e['data']['no'] for e in db['entries'] if e['type'] == 'note' and not e.get('del')); assert len(notes0) >= 5 and len([e for e in db['entries'] if not e.get('del')]) > len(notes0) + 8
     # beta 1.0: the counts of one day at one centre are removed by the overview (Settings > Remove the counts of a day)
     def live_keys(): return sorted(e['key'] for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if not e.get('del'))
@@ -982,7 +986,7 @@ with sync_playwright() as pw:
     dayOpen(p); t = body(p); assert 'Photo taken off the list' in t and '1 photo to check' in t, t[:700]
     ib = inbox(); assert sorted((x['done'], x['discarded']) for x in ib) == [(False, False), (True, False), (True, True)], ib
     # the overview says it and opens it; there the note asks how long it should last
-    signout(p); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(1500)
+    signout(p); p.locator('[data-a="mode"][data-m="admin"]').click(); pin(p, '9876'); p.wait_for_timeout(1500); p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(300)
     dayOpen(p); t = body(p); assert '1 photo of delivery notes to check.' in t, t[:900]
     p.locator('[data-inboxline] button').click(); p.wait_for_timeout(600)
     dayOpen(p); t = body(p); assert '1 photo to check' in t and 'Add a delivery note' in t, t[:700]

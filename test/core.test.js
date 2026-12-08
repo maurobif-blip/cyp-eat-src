@@ -876,6 +876,12 @@ console.log('core tests 1.14: all passed');
   // an end-of-day count: said in the count
   assert.ok(ent('endweek', 'MIN', '2026-11-23', '', { q: { chk: 0, egg: 0, prk: 30 }, nc: {}, when: 'end' }).ok);
   assert.equal(C.eatCountAtStart(db, db.entries.find(e => e.type === 'endweek' && e.date === '2026-11-23' && !e.del)), false);
+  // beta 1.51: the Home and the Charts sheet: the meals a day week by week, on the same days as all the weeks together
+  const sm = C.eatSummary(db, ['MIN', 'LUI'], '2026-11-23'), o = C.eatOverall(db, 'MIN', '2026-11-23');
+  assert.deepEqual(sm.weeks, ['2026-11-16', '2026-11-23']);
+  assert.equal(sm.c.MIN.wk['2026-11-16'].n, 5); assert.equal(sm.c.MIN.wk['2026-11-16'].mean, o.meals.mean); assert.equal(sm.c.MIN.wk['2026-11-23'], null);
+  assert.equal(sm.c.LUI.o.meals.n, 0); assert.equal(sm.c.LUI.wk['2026-11-16'], null);
+  assert.deepEqual(C.eatSummary(db, ['LUI'], '2026-11-23').weeks, []);
   db = keep;
 }
 console.log('core tests 1.23: all passed');

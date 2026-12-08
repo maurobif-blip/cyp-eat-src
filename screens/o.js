@@ -377,7 +377,7 @@ function startSession() {
   S.fullNext = true; /* a new sign in reads everything again: the overview also gets the comments */
   S.ovOn = false; S.ovSec = 'plates'; S.ovC = ''; S.from = ''; S.keepF = null;
   S.date = todayStr(); S.today = S.date; S.week = eatMonday(S.date); askDay(false);
-  if (S.sess.mode === 'admin') { S.scr = 'overview'; }
+  if (S.sess.mode === 'admin') { S.scr = 'home'; }
   else if (S.sess.mode === 'delivery') { S.dv = { step: 'start' }; S.scr = 'snap'; }
   else if (!S.sess.nid) S.scr = 'name';
   else S.scr = 'centre'; /* every time the app is opened: which centre, then which day */
@@ -550,7 +550,7 @@ function inboxLoad(force) {
     if (!res || !res.ok) return;
     var was = inboxLeft().length, first = !S.inbox; S.inbox = res.items || [];
     var n = inboxLeft().length; KV.set('inboxn', n);
-    if ((first || was !== n) && (S.scr === 'overview' || S.scr === 'deliveries' || S.scr === 'deliver')) bgRender();
+    if ((first || was !== n) && (S.scr === 'home' || S.scr === 'overview' || S.scr === 'deliveries' || S.scr === 'deliver')) bgRender();
   })['catch'](function () { S.inboxBusy = false; S.inboxAt = Date.now(); });
 }
 /* the photos still to check: without the ones just done, whose "done" is still on its way */

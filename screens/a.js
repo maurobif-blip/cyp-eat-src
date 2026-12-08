@@ -160,9 +160,9 @@ function navItems() {
   var m = S.sess.mode;
   /* beta 1.45: the office correcting a day has the pages of who counts, and Overview to go back */
   if (m === 'admin' && S.oe) return [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['ovday', 'Overview', 'chart']];
-  return (m === 'admin' ? [['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [] : [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
+  return (m === 'admin' ? [['home', 'Home', 'home'], ['overview', 'Overview', 'chart'], ['settings', 'Settings', 'gear']] : (m === 'delivery' ? [] : [['people', 'Portions', 'people'], ['today', 'Daily', 'food'], ['week', 'Weekly', 'week']]));
 }
-function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin' && S.oe) return NAV[s] === 'people' || NAV[s] === 'today' ? NAV[s] : 'ovday'; if (m === 'admin') return s === 'settings' || s === 'setsec' ? 'settings' : 'overview'; if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
+function navOn() { var s = S.scr, m = S.sess.mode; if (m === 'admin' && S.oe) return NAV[s] === 'people' || NAV[s] === 'today' ? NAV[s] : 'ovday'; if (m === 'admin') return s === 'settings' || s === 'setsec' ? 'settings' : (s === 'home' ? 'home' : 'overview'); if (m === 'delivery') return s === 'snap' ? 'snap' : 'deliver'; return NAV[s]; }
 function navBar(wide) {
   if (!navItems().length) return '';
   var on = navOn(), links = navItems().map(function (x) { return '<a href="#" class="navi' + (wide ? ' label-caps' : '') + '" data-a="go" data-to="' + x[0] + '"' + (x[0] === on ? ' aria-current="page"' : '') + '>' + (wide ? '' : ic(x[2])) + x[1] + '</a>'; }).join('');
@@ -183,7 +183,7 @@ function render() {
   var fresh = S.shown !== scr;
   var tabs = hasNav() && !WIDE.matches;
   /* forms and lists are narrow on a computer, the overview is wide; the first screens are centred and end with the thin chitenge strip */
-  h = topBar() + '<main class="cyp-content' + (S.sess && S.sess.mode === 'admin' && NAV[scr] === 'overview' ? ' cyp-content--wide' : '') + (S.sess ? '' : ' cyp-signin') + (fresh ? ' cyp-enter' : '') + '">' + noticeHtml() + body + '</main>';
+  h = topBar() + '<main class="cyp-content' + (S.sess && S.sess.mode === 'admin' && (NAV[scr] === 'overview' || scr === 'home') ? ' cyp-content--wide' : '') + (S.sess ? '' : ' cyp-signin') + (fresh ? ' cyp-enter' : '') + '">' + noticeHtml() + body + '</main>';
   if (tabs) h += navBar(false);
   if (!S.sess) h += '<div class="cyp-chitenge"></div>';
   var y = window.scrollY, same = S.shown === scr;
@@ -213,7 +213,10 @@ function bgRender() {
   /* beta 1.40 (Mauro, 2/12: "ogni tanto non mi prendeva il tocco" on the counting circle): a redraw while a finger is on the screen
      replaced the button under it, and the touch was lost (10 of 10 in the test). It waits until the finger is up */
   if (S.modal || S.pressing || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
+  /* beta 1.51: a redraw from behind (the photos, the data) keeps the focus on the same button (a part just opened, a canteen) */
+  var sel = ae && ae.getAttribute && ae.getAttribute('data-a') ? '[data-a="' + ae.getAttribute('data-a') + '"]' + ['data-k', 'data-id', 'data-to', 'data-w'].map(function (k) { var v = ae.getAttribute(k); return v == null ? '' : '[' + k + '="' + String(v).replace(/"/g, '') + '"]'; }).join('') : '';
   render();
+  if (sel) { var el = document.querySelector(sel); if (el && document.activeElement !== el) try { el.focus({ preventScroll: true }); } catch (e) {} }
 }
 /* the comment and PIN windows live outside the page, so the page under them never moves */
 function drawModal() {
@@ -227,7 +230,7 @@ function openModal(fn) { S.modal = fn; drawModal(); }
 function vvSet() { var v = window.visualViewport; if (!v) return; document.documentElement.style.setProperty('--vvh', Math.round(v.height) + 'px'); document.documentElement.style.setProperty('--vvt', Math.round(v.offsetTop) + 'px'); }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', vvSet); window.visualViewport.addEventListener('scroll', vvSet); vvSet(); }
 function closeModal() { S.modal = null; drawModal(); if (S.waiting) render(); }
-var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', overview: 'overview', ovcentre: 'overview', ovday: 'overview', settings: 'settings', setsec: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
+var NAV = { plan: 'week', today: 'today', people: 'people', menu: 'today', before: 'today', after: 'today', week: 'week', startweek: 'week', endweek: 'week', deliveries: 'week', note: 'week', home: 'home', overview: 'overview', ovcentre: 'overview', ovday: 'overview', settings: 'settings', setsec: 'settings', deliver: 'deliver', snap: 'snap', more: 'more' };
 /* More remembers the page the person came from and what was written on it: a comment is about that page, and Back returns to it with nothing lost */
 /* beta 1.33: the steps given to the Back of the phone. A page of the bar (and the two choices of Deliveries) is the top: the phone keeps no
    step there, so its Back closes the app, except with Enter data, where one step goes back to the choice of the day. Before, every page
@@ -239,10 +242,10 @@ function topHistory() {
 }
 /* beta 1.30: the place on the page is kept when another page opens over it, and found again with Back */
 function go(scr, back) { S.scrollAt = S.scrollAt || {}; if (S.scr) S.scrollAt[S.scr] = window.scrollY; S.backY = back && S.scrollAt[scr] != null ? S.scrollAt[scr] : null; if (S.sess && S.scr && S.scr !== scr) { if (isTop(scr)) topHistory(); else if (!back) { S.hist = (S.hist || []).concat([S.scr]).slice(-20); try { history.pushState({ eat: 1 }, ''); S.depth = (S.depth || 0) + 1; } catch (e) {} } }
-  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } if (S.oe && (scr === 'ovday' || scr === 'overview' || scr === 'ovcentre' || scr === 'settings')) { S.sess.centre = S.oe.back; S.ovC = S.oe.c; S.ovD = S.oe.d; S.oe = null; } S.scr = scr; S.f = {}; S.fo = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
+  peopleFlush(); if (S.scr === 'after' && scr !== 'after' && typeof saveDayNote === 'function') saveDayNote(); if (scr === 'settings') S.setSec = ''; if (scr === 'more' && S.scr !== 'more') { S.from = S.scr; S.keepF = S.f; } if (S.oe && (scr === 'ovday' || scr === 'home' || scr === 'overview' || scr === 'ovcentre' || scr === 'settings')) { S.sess.centre = S.oe.back; S.ovC = S.oe.c; S.ovD = S.oe.d; S.oe = null; } S.scr = scr; S.f = {}; S.fo = {}; S.msg = ''; S.notice = ''; S.good = ''; enter(scr); render(); }
 
 function backFromMore(msg) {
-  var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'overview' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));
+  var to = S.from && SCREENS[S.from] ? S.from : (S.sess.mode === 'admin' ? 'home' : (S.sess.mode === 'delivery' ? 'deliver' : 'today'));
   S.scr = to; S.msg = ''; S.notice = ''; S.good = msg || '';
   if (to === 'people' || !S.keepF) enter(to); else S.f = S.keepF;
   S.keepF = null; render();
