@@ -112,7 +112,7 @@ with sync_playwright() as pw:
     tapt(p, 'Settings'); sec(p, 'reader')
     assert 'Not set' in body(p)
     p.fill('#rk', 'test-key'); tapt(p, 'Save the key'); p.wait_for_timeout(600)
-    dayOpen(p); t = body(p); assert 'The photo reader is on' in t and 'On' in t, t[-1500:]
+    dayOpen(p); t = body(p); assert 'Key saved. The photos are read by' in t and 'On' in t, t[-1500:]
     shot(p, '03_settings')
     # the overview copies a delivery note by hand: Holy Family is a place
     tapt(p, 'Overview', exact=False) if False else p.locator('nav [data-to="overview"]').click(); p.wait_for_timeout(200)
