@@ -646,16 +646,13 @@ with sync_playwright() as pw:
     p.locator('[data-noteread] [data-a="nrApply"][data-i="0"]').click(); p.wait_for_timeout(1500)
     assert 'Already in the data' in p.inner_text('[data-noteread]') and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.prk") == 18 and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.chk") == 23
     p.locator('[data-noteread] [data-a="nrApply"][data-i="1"]').click(); p.wait_for_timeout(1500); assert p.evaluate("eatDayUse(view(), 'MIN', '2026-11-19').dinner") == 54
-    # beta 1.45 (Mauro, 3/12, comment on this page: "take over and validate"): the office validates the day, and corrects it in the pages of who counts
-    assert 'Not validated yet.' in p.inner_text('[data-office]'); p.locator('[data-a="ovValid"]').click(); p.wait_for_timeout(1500)
-    dv = [e for e in json.loads(urllib.request.urlopen(B + '/__dump').read())['entries'] if e['type'] == 'dvalid' and not e.get('del')]; assert len(dv) == 1 and dv[0]['data'] == {'ok': True} and dv[0]['date'] == '2026-11-19', dv
-    assert 'Validated' in p.inner_text('[data-office]') and p.locator('[data-a="ovUnvalid"]').count() == 1
+    # beta 1.52 (Mauro, 8/12): no validation by the office: a complete day is validated by who counts; the office corrects it in the pages of who counts
+    assert p.locator('[data-a="ovValid"]').count() == 0 and ('Validated' in p.inner_text('[data-office]') or 'Not complete' in p.inner_text('[data-office]') or 'Part' in p.inner_text('[data-office]')), p.inner_text('[data-office]')
     p.locator('[data-a="ovEdit"]').click(); p.wait_for_timeout(400)
     assert p.evaluate("S.scr") == 'today' and 'Office: you are correcting Minsundu, Thu 19 Nov.' in body(p) and p.locator('nav [data-to="people"]').count() == 1 and p.locator('nav [data-to="ovday"]').count() == 1, body(p)[:500]
     p.locator('nav [data-to="people"]').click(); p.wait_for_timeout(300); assert p.evaluate("S.sess.centre") == 'MIN' and p.evaluate("S.date") == '2026-11-19'
     p.locator('nav [data-to="ovday"]').click(); p.wait_for_timeout(400)
-    assert p.evaluate("S.scr") == 'ovday' and p.evaluate("S.oe") is None and 'thu 19 nov' in p.inner_text('main h1').lower() and 'Changed after the validation' not in p.inner_text('[data-office]')
-    p.locator('[data-a="ovUnvalid"]').click(); p.wait_for_timeout(1200); assert 'Not validated yet.' in p.inner_text('[data-office]')
+    assert p.evaluate("S.scr") == 'ovday' and p.evaluate("S.oe") is None and 'thu 19 nov' in p.inner_text('main h1').lower() 
     # the test day as it was (the numbers below count on it)
     p.evaluate("(() => { const b = JSON.parse(JSON.stringify(eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data)); delete b.q.prk; queue({ kind: 'entry', e: { type: 'dbefore', centre: 'MIN', date: '2026-11-19', meal: '', data: b, by: '', byName: 'test', at: nowIso() } }); queue({ kind: 'entry', e: { type: 'people', centre: 'MIN', date: '2026-11-19', meal: 'Dinner', data: { n: 0, skip: true }, by: '', byName: 'test', at: nowIso() } }); })()"); p.wait_for_timeout(1500)
     assert p.evaluate("eatDayUse(view(), 'MIN', '2026-11-19').dinner") == 60 and p.evaluate("eatGet(view(), 'dbefore', 'MIN', '2026-11-19', '').data.q.prk") is None
