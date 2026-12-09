@@ -16,7 +16,7 @@ A.copyComments = function () {
   else prompt('Copy the comments', text);
 };
 A.cdone = function (el) { var c = eatFind(view().comments, el.getAttribute('data-id')); queue({ kind: 'comment_done', cid: c.id, done: !c.done }); S.keepScroll = true; render(); };
-A.comment = function () { S.f.ct = ''; openModal(commentModal); };
+A.comment = function () { if (cmDock()) { var t = document.getElementById('ct'); if (t) t.focus(); return; } S.f.ct = ''; openModal(commentModal); };   /* beta 1.53: the panel already open keeps what is written */
 A.moreBack = function () { backFromMore(''); };
 A.modalClose = function () { S.msg = ''; closeModal(); };
 A.commentSave = function () {

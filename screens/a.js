@@ -212,7 +212,7 @@ function bgRender() {
   var ae = document.activeElement;
   /* beta 1.40 (Mauro, 2/12: "ogni tanto non mi prendeva il tocco" on the counting circle): a redraw while a finger is on the screen
      replaced the button under it, and the touch was lost (10 of 10 in the test). It waits until the finger is up */
-  if (S.modal || S.pressing || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
+  if ((S.modal && !cmDock()) || S.pressing || (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA'))) { S.waiting = true; return; }
   /* beta 1.51: a redraw from behind (the photos, the data) keeps the focus on the same button (a part just opened, a canteen) */
   var sel = ae && ae.getAttribute && ae.getAttribute('data-a') ? '[data-a="' + ae.getAttribute('data-a') + '"]' + ['data-k', 'data-id', 'data-to', 'data-w'].map(function (k) { var v = ae.getAttribute(k); return v == null ? '' : '[' + k + '="' + String(v).replace(/"/g, '') + '"]'; }).join('') : '';
   render();
@@ -222,7 +222,9 @@ function bgRender() {
 function drawModal() {
   var box = document.getElementById('modal'), had = box.innerHTML !== '';
   box.innerHTML = S.modal ? S.modal() : '';
-  document.body.style.overflow = S.modal ? 'hidden' : '';
+  var dock = typeof cmDock === 'function' && cmDock();
+  document.body.style.overflow = S.modal && !dock ? 'hidden' : '';
+  document.body.classList.toggle('has-cmdock', !!dock);
   if (S.modal && !had) { var af = box.querySelector('[data-focus]'); if (af) { try { af.focus({ preventScroll: true }); } catch (e) {} } }
 }
 function openModal(fn) { S.modal = fn; drawModal(); }

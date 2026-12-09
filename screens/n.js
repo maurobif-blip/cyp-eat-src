@@ -320,10 +320,14 @@ SCREENS.settings = function () {
 };
 
 /* ---------- comment and PIN windows: sheets ---------- */
+/* beta 1.53 (Mauro, 9/12, comment from Home on the laptop: "the comment box is floating"): on a computer the comment is a panel on the right
+   side, the page stays open next to it (scroll it, open another page); the comment is saved with the page shown when it is saved.
+   On a phone it stays the window over the page */
+function cmDock() { return S.modal === commentModal && WIDE.matches; }
 function commentModal() {
-  return sheet('cmt', 'Comment', field('Your comment', 'ct', '<textarea id="ct" class="cyp-input" data-f="ct" data-focus>' + esc(S.f.ct || '') + '</textarea>') +
+  return (WIDE.matches ? function (h) { return h.replace('class="cyp-sheet-layer" role="dialog" aria-modal="true"', 'class="cyp-sheet-layer cmdock" role="dialog" aria-modal="false"'); } : function (h) { return h; })(sheet('cmt', 'Comment', (WIDE.matches ? small('The page stays open next to this panel: scroll it or open another page. The comment is saved with the page you see.') : '') + field('Your comment', 'ct', '<textarea id="ct" class="cyp-input" data-f="ct" data-focus>' + esc(S.f.ct || '') + '</textarea>') +
     (S.sess && S.sess.mode === 'admin' ? field('Your name', 'cn', '<input id="cn" class="cyp-input" data-f="cn" value="' + esc(S.f.cn || KV.get('cname', '')) + '">') : ''),
-    btn('Save the comment', 'data-a="commentSave"', 'primary block'));
+    btn('Save the comment', 'data-a="commentSave"', 'primary block')));
 }
 function pinModal() {
   return sheet('pt', { entry: 'New data entry PIN', admin: 'New overview PIN', delivery: 'Deliveries PIN' }[S.f.which],
