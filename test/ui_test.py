@@ -530,6 +530,8 @@ with sync_playwright() as pw:
     # beta 1.7: no More page; the comment opens from the bubble at the top right and the page stays
     y0 = p.evaluate('window.scrollY'); assert p.locator('nav a').all_inner_texts() == ['Portions', 'Daily', 'Weekly']
     p.locator('[data-a="comment"]').click(); p.wait_for_timeout(100)
+    # beta 1.54: first the choice of the part (red bar), "The whole page" skips it
+    assert p.locator('#cmbar').count() == 1 and p.locator('#ct').count() == 0; p.locator('#cmbar [data-cm="page"]').click(); p.wait_for_timeout(100)
     # the comment opens in a sheet that fills the screen, with the text box at the top and ready: nothing to scroll to
     r = p.evaluate("(() => { const b = document.querySelector('.cyp-sheet').getBoundingClientRect(), t = document.getElementById('ct').getBoundingClientRect(), k = document.querySelector('[data-a=commentSave]').getBoundingClientRect(); return [Math.round(b.top), t.top > 0 && t.bottom < innerHeight / 2, Math.round(b.height) === innerHeight && k.bottom <= innerHeight, document.activeElement.id]; })()")
     assert r == [0, True, True, 'ct'], r
@@ -577,15 +579,17 @@ with sync_playwright() as pw:
     p.evaluate("S.today = S.date = eatAddDays(todayStr(), -1); newDay()"); p.wait_for_timeout(100)
     today(p); assert p.evaluate('S.date === todayStr()') and 'Which day' not in body(p)
     # comment
-    p.locator('[data-a="comment"]').click(); p.fill('#ct', 'Test comment from Anna'); tapt(p, 'Save the comment'); p.wait_for_timeout(800)
+    p.locator('[data-a="comment"]').click(); p.locator('#cmbar [data-cm="page"]').click(); p.fill('#ct', 'Test comment from Anna'); tapt(p, 'Save the comment'); p.wait_for_timeout(800)
     # after the comment the person is back on the page the comment is about
     assert 'Comment saved. Thank you.' in body(p) and p.locator('.tap').count() == 1 and p.locator('nav a[aria-current]').inner_text() == 'Portions'
     # the speech bubble at the top right (Mauro, 24/11): a comment in one tap, saved with the page it is on, and the page stays
     assert p.locator('.cyp-appbar .cyp-appbar__action').count() == 2 and p.locator('.cyp-appbar [data-a="comment"]').bounding_box()['width'] >= 48 and p.locator('.cyp-appbar [data-a="switchAsk"]').bounding_box()['width'] >= 48
-    p.locator('.cyp-appbar [data-a="comment"]').click(); p.wait_for_timeout(150); assert p.locator('#ct').count() == 1
+    p.locator('.cyp-appbar [data-a="comment"]').click(); p.wait_for_timeout(150); assert p.locator('#ct').count() == 0
+    # beta 1.54 (Mauro, 9/12, "select the part i am commenting on like cyp edu"): a tap on a part of the page opens the comment with its words
+    p.locator('nav a[aria-current]').click(); p.wait_for_timeout(150); assert p.locator('#ct').count() == 1 and p.inner_text('[data-cmon]') == 'Portions' and p.locator('#cmbar').count() == 0
     p.fill('#ct', 'Comment from the bubble'); tapt(p, 'Save the comment'); p.wait_for_timeout(800)
     assert 'Comment saved. Thank you.' in body(p) and p.locator('.tap').count() == 1
-    cm = [c for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == 'Comment from the bubble']; assert len(cm) == 1 and cm[0]['screen'].startswith('people'), cm
+    cm = [c for c in json.loads(urllib.request.urlopen(B + '/__dump').read())['comments'] if c['text'] == '[On the screen: "Portions"] Comment from the bubble']; assert len(cm) == 1 and cm[0]['screen'].startswith('people'), cm
     db = json.loads(urllib.request.urlopen(B + '/__dump').read())
     types = sorted(set(e['type'] for e in db['entries'] if not e.get('del')))
     assert types == ['dafter', 'dbefore', 'dmenu', 'dnote', 'dskip', 'endweek', 'note', 'people', 'plan', 'staff'], types
@@ -689,7 +693,7 @@ with sync_playwright() as pw:
     assert p.evaluate("doneDays({ days: [{ date: '2026-11-19', st: 'done', eaten: 50, plan: 120 }] }, '2026-11-19').days") == 1
     assert 'The 4 weeks up to Thu 19 Nov (a day counts once it is over or complete)' in t, t[t.find('What the counts say'):][:900]
     openAll(p); t = body(p)
-    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens short in the fridge count of Thu 19 Nov' in t and 'Daily food counted on 1 of 4 days: food cooked on the other days is part of it.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and '1 food short' in p.inner_text('main').split('Fridge count')[1][:400], t[:3000]
+    mn = p.text_content('a.ovc.cyp-c-minsundu'); assert '6.09 chickens missing in the weekly stock count of Thu 19 Nov' in t and 'The food taken out is not written on Mon 16 Nov, Tue 17 Nov, Wed 18 Nov.' in t and 'To check' in mn and '1 food short' in mn and 'Food missing' not in t and '1 food short' in p.inner_text('main').split('Fridge count')[1][:400], t[:3000]
     shot(p, '10_overview')
     with p.expect_download() as dl: tapt(p, 'Export all data in Excel')
     dl.value.save_as('/tmp/eat_export.xlsx')

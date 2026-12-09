@@ -325,7 +325,8 @@ SCREENS.settings = function () {
    On a phone it stays the window over the page */
 function cmDock() { return S.modal === commentModal && WIDE.matches; }
 function commentModal() {
-  return (WIDE.matches ? function (h) { return h.replace('class="cyp-sheet-layer" role="dialog" aria-modal="true"', 'class="cyp-sheet-layer cmdock" role="dialog" aria-modal="false"'); } : function (h) { return h; })(sheet('cmt', 'Comment', (WIDE.matches ? small('The page stays open next to this panel: scroll it or open another page. The comment is saved with the page you see.') : '') + field('Your comment', 'ct', '<textarea id="ct" class="cyp-input" data-f="ct" data-focus>' + esc(S.f.ct || '') + '</textarea>') +
+  return (WIDE.matches ? function (h) { return h.replace('class="cyp-sheet-layer" role="dialog" aria-modal="true"', 'class="cyp-sheet-layer cmdock" role="dialog" aria-modal="false"'); } : function (h) { return h; })(sheet('cmt', 'Comment', (S.f.con ? '<p class="small muted">On the screen:</p><p class="cmon" data-cmon>' + esc(S.f.con) + '</p>' : '') +
+    (WIDE.matches ? small('The page stays open next to this panel. To comment on another part, tap the comment button at the top again.') : '') + field('Your comment', 'ct', '<textarea id="ct" class="cyp-input" data-f="ct" data-focus>' + esc(S.f.ct || '') + '</textarea>') +
     (S.sess && S.sess.mode === 'admin' ? field('Your name', 'cn', '<input id="cn" class="cyp-input" data-f="cn" value="' + esc(S.f.cn || KV.get('cname', '')) + '">') : ''),
     btn('Save the comment', 'data-a="commentSave"', 'primary block')));
 }

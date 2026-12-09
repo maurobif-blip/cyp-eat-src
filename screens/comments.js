@@ -16,16 +16,40 @@ A.copyComments = function () {
   else prompt('Copy the comments', text);
 };
 A.cdone = function (el) { var c = eatFind(view().comments, el.getAttribute('data-id')); queue({ kind: 'comment_done', cid: c.id, done: !c.done }); S.keepScroll = true; render(); };
-A.comment = function () { if (cmDock()) { var t = document.getElementById('ct'); if (t) t.focus(); return; } S.f.ct = ''; openModal(commentModal); };   /* beta 1.53: the panel already open keeps what is written */
+/* beta 1.54 (Mauro, 9/12: "i want to select the part i am commenting on like cyp edu"): the comment button starts the choice of the part:
+   a red bar at the top, then a tap on a word or a part of the page opens the comment with that text. "The whole page" skips the choice.
+   On a computer, with the panel open, the button chooses another part and keeps what is written */
+A.comment = function () { if (!cmDock()) S.f.ct = ''; cmPick(true); };
+function cmPick(on) {
+  S.cmPick = on; document.body.classList.toggle('cmpick', on); document.body.classList.toggle('cyp-commenting', on);
+  var bar = document.getElementById('cmbar');
+  if (on && !bar) { bar = document.createElement('div'); bar.id = 'cmbar'; bar.setAttribute('role', 'status'); bar.innerHTML = '<span>Tap the word or the part you want to comment.</span><button type="button" class="cyp-btn" data-cm="page">The whole page</button><button type="button" class="cyp-btn" data-cm="stop">Cancel</button>'; document.body.appendChild(bar); }
+  if (!on && bar) bar.remove();
+}
+function cmOpen(text) { cmPick(false); S.f.con = text; if (S.modal === commentModal) drawModal(); else openModal(commentModal); var t = document.getElementById('ct'); if (t) try { t.focus({ preventScroll: true }); } catch (e) {} }
+document.addEventListener('click', function (e) {
+  if (!S.cmPick) return;
+  var b = e.target.closest && e.target.closest('#cmbar button');
+  if (e.target.closest && e.target.closest('#cmbar') && !b) return;
+  if (e.target.closest && e.target.closest('#modal')) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b) { if (b.getAttribute('data-cm') === 'stop') cmPick(false); else cmOpen(''); return; }
+  if (e.target.closest && e.target.closest('[data-a="comment"]')) { cmPick(false); return; }
+  var el = e.target, text = '';
+  for (var i = 0; i < 4 && el && el !== document.body; i++) { text = (el.innerText || el.value || el.placeholder || (el.getAttribute && (el.getAttribute('aria-label') || el.title)) || '').trim(); if (text) break; el = el.parentElement; }
+  cmOpen(text.replace(/\s+/g, ' ').slice(0, 160));
+}, true);
+document.addEventListener('keydown', function (e) { if (S.cmPick && e.key === 'Escape') cmPick(false); });
 A.moreBack = function () { backFromMore(''); };
-A.modalClose = function () { S.msg = ''; closeModal(); };
+A.modalClose = function () { S.msg = ''; S.f.con = ''; closeModal(); };
 A.commentSave = function () {
   var t = (S.f.ct || '').trim(); if (!t) return;
+  if (S.f.con) t = '[On the screen: "' + S.f.con + '"] ' + t;   /* beta 1.54: the part tapped goes with the comment (the database keeps the text only) */
   var who = S.sess.mode === 'admin' ? ((S.f.cn || KV.get('cname', '') || 'Overview').trim()) : S.sess.name;
   if (S.sess.mode === 'admin' && S.f.cn) KV.set('cname', S.f.cn);
   var scr = S.scr === 'more' ? (S.from || 'more') : S.scr;
   queue({ kind: 'comment', c: { text: t, screen: scr + (S.meal && scr === 'people' ? ' · ' + S.meal : ''), byName: who, centre: S.sess.centre || '', version: EAT_VERSION } });
-  closeModal(); if (S.scr === 'more') return backFromMore('Comment saved. Thank you.');
+  S.f.con = ''; closeModal(); if (S.scr === 'more') return backFromMore('Comment saved. Thank you.');
   S.good = 'Comment saved. Thank you.'; S.keepScroll = true; render();
 };
 A.export = function () { exportXlsx(); };
