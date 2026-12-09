@@ -287,22 +287,22 @@ function chartSheet(db) {
   var cs1 = all.filter(function (c) { return sum.c[c.id].o.meals.n; });
   if (cs1.length) {
     var days = ord.filter(function (i) { return cs1.some(function (c) { return sum.c[c.id].o.meals.wd[i]; }); });
-    block('Meals a day, by day of the week', findWeekday(all, sum), 'The mean of the days counted on that day of the week, since each canteen started.', ['Day'].concat(cs1.map(function (c) { return shown(c.name); })),
+    block('Meals a day, by day of the week', findWeekday(all, sum), 'The mean of the days counted on that day of the week, in the school term (the school holidays are left out), since each canteen started.', ['Day'].concat(cs1.map(function (c) { return shown(c.name); })),
       days.map(function (i) { return [WD[i]].concat(cs1.map(function (c) { var x = sum.c[c.id].o.meals.wd[i]; return x ? Math.round(x.mean) : ''; })); }),
       { kind: 'col', axis: 'meals a day', series: cs1.map(function (c, j) { return { name: shown(c.name), c: j + 1, color: hex(c) }; }) });
   }
   /* 3. leftovers */
   var lv = leftVals(all, sum);
-  if (lv.length) block('Leftovers and portions not accounted, in % of the portions cooked', findLeft(all, sum), 'Only the days with the portions cooked, eaten and left written. Not accounted = cooked − eaten − left. The margin is 5%.', ['Canteen', 'Left over %', 'Not accounted %', 'Portions cooked', 'Days'],
-    lv.map(function (x) { return [shown(x.c.name), r1(x.left), r1(x.una), x.l.cooked, x.l.days]; }),
-    { kind: 'bar', axis: '% of the portions cooked', fmt: '0.0', max: Math.max(10, Math.ceil(Math.max.apply(null, lv.map(function (x) { return Math.max(x.left, Math.abs(x.una)); })) / 5) * 5), series: [{ name: 'Left over %', c: 1, color: '0091D5' }, { name: 'Not accounted %', c: 2, color: '0A2A5C' }] });
+  if (lv.length) block('Leftovers and portions unexplained, in % of the portions cooked', findLeft(all, sum), 'Portions, not food. Only the days with the portions cooked, eaten and left all written; nothing estimated. Unexplained = cooked − eaten − left: portions nobody counted as eaten or left. Margin 5%: counting by hand loses a few portions in a hundred; above 5% is worth a question.', ['Canteen', 'Left over %', 'Unexplained %', 'Portions cooked', 'Days', 'Portions left over', 'Portions unexplained'],
+    lv.map(function (x) { return [shown(x.c.name), r1(x.left), r1(x.una), x.l.cooked, x.l.days, x.l.left, x.l.unacc]; }),
+    { kind: 'bar', axis: '% of the portions cooked', fmt: '0.0', max: Math.max(10, Math.ceil(Math.max.apply(null, lv.map(function (x) { return Math.max(x.left, Math.abs(x.una)); })) / 5) * 5), series: [{ name: 'Left over %', c: 1, color: '0091D5' }, { name: 'Unexplained %', c: 2, color: '0A2A5C' }] });
   /* 4. food traced */
   var tr = [];
   all.forEach(function (c) { var o = sum.c[c.id].o; if (!o.store) return; db.items.forEach(function (it) { var f = o.food[it.id]; if (!f || !f.total || f.pct == null) return;
-    tr.push([shown(c.name) + ', ' + it.name.toLowerCase(), f.pct, f.pctMaybe - f.pct, Math.max(0, 100 - f.pctMaybe), Math.round(f.total * 100) / 100, it.unit, dayName(o.store.startDate), dayName(o.store.endDate)]); }); });
-  if (tr.length) block('Food traced, in % of the food that came in', findTraced(db, all, sum), 'Between the first and the last fridge count: written = taken out (each day) + left in the fridge; maybe = what fits in the days with nothing written; the rest is not written anywhere. Under 90% is to check.',
-    ['Canteen and food', 'Written %', 'Maybe %', 'Not written %', 'Came in', 'Unit', 'From', 'To'], tr,
-    { kind: 'bar', stacked: true, max: 100, fmt: '0;-0;;', axis: '% of the food that came in', series: [{ name: 'Written %', c: 1, color: '0B5FA5' }, { name: 'Maybe %', c: 2, color: '0091D5', pattern: true }, { name: 'Not written %', c: 3, color: 'D5DBE6' }] });
+    tr.push([shown(c.name) + ', ' + it.name.toLowerCase(), f.pct, f.pctMaybe - f.pct, Math.max(0, 100 - f.pctMaybe), Math.round(f.total * 100) / 100, Math.round(f.traced * 100) / 100, Math.round(f.maybe * 100) / 100, Math.round(Math.max(0, f.total - f.traced - f.maybe) * 100) / 100, it.unit, dayName(o.store.startDate), dayName(o.store.endDate)]); }); });
+  if (tr.length) block('Food traced: from the deliveries to the plates, in % of the food that came in', findTraced(db, all, sum), 'Came in = in the fridge at the first weekly stock count + the deliveries. Written = taken out for cooking (each day) + left in the fridge at the last count. Maybe = what the days with nothing written (weekend, days not counted) could have used: their usual meals (mean + 1.645 standard deviations, a quarter more for a second protein) times the food a portion; a ceiling, not a measure. The rest is not traced. Under 90% is to check',
+    ['Canteen and food', 'Written %', 'Maybe %', 'Not traced %', 'Came in', 'Written', 'Maybe', 'Not traced', 'Unit', 'From', 'To'], tr,
+    { kind: 'bar', stacked: true, max: 100, fmt: '0;-0;;', axis: '% of the food that came in', series: [{ name: 'Written %', c: 1, color: '0B5FA5' }, { name: 'Maybe %', c: 2, color: '0091D5', pattern: true }, { name: 'Not traced %', c: 3, color: 'D5DBE6' }] });
   if (!sh.charts.length) push(['Nothing counted yet.']);
   return sh;
 }

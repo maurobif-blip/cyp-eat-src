@@ -882,6 +882,10 @@ console.log('core tests 1.14: all passed');
   assert.equal(sm.c.MIN.wk['2026-11-16'].n, 5); assert.equal(sm.c.MIN.wk['2026-11-16'].mean, o.meals.mean); assert.equal(sm.c.MIN.wk['2026-11-23'], null);
   assert.equal(sm.c.LUI.o.meals.n, 0); assert.equal(sm.c.LUI.wk['2026-11-16'], null);
   assert.deepEqual(C.eatSummary(db, ['LUI'], '2026-11-23').weeks, []);
+  // beta 1.55: the school holidays apart (Christmas holidays from 5/12/2026 to 10/1/2027); a weekend day with nothing written is off
+  assert.equal(C.eatHoliday('2026-12-20').name, 'Christmas holidays'); assert.equal(C.eatHoliday('2027-01-11'), null); assert.equal(C.eatHoliday('2026-11-20'), null);
+  assert.equal(o.meals.hol.n, 0);
+  { const db2 = { entries: [], items: db.items, centres: db.centres, settings: db.settings, comments: [] }; assert.equal(C.eatAccount(db2, 'MIN', '2026-11-16', '2026-11-23').days[6].st, 'off'); assert.equal(C.eatAccount(db2, 'MIN', '2026-11-16', '2026-11-23').days[4].st, 'none'); }
   db = keep;
 }
 console.log('core tests 1.23: all passed');

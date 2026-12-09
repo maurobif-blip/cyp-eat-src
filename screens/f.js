@@ -2,6 +2,13 @@ SCREENS.today = function () {
   var db = view(), c = S.sess.centre, d = S.date, dm = eatDayMenu(db, c, d), left = eatLeft(db, c), past = d < todayStr();
   var b = eatGet(db, 'dbefore', c, d, ''), a = eatGet(db, 'dafter', c, d, ''), sk = eatGet(db, 'dskip', c, d, '');
   var out = dayBar();
+  /* beta 1.55 (Mauro, 9/12, from the Overview: "se nella settimana non è stato fatto il fridge weekly count, mettiamo un reminder nella home
+     dell'enter data"): this week of this centre without the weekly stock count: a line at the top, with the usual day of the count */
+  var tmon = eatMonday(todayStr());
+  if (S.sess.mode === 'entry' && !eatWeekCount(db, c, tmon, 'endweek')) {
+    var lastC = null; db.entries.forEach(function (e) { if (!e.del && e.type === 'endweek' && e.centre === c && e.date < tmon && (!lastC || e.date > lastC.date)) lastC = e; });
+    out += '<div class="stockrem">' + linkRow('week', 'Weekly stock count: not done this week', 'Count what is in the store and in the fridge' + (lastC ? ', on ' + WD[eatWeekday(lastC.date)] + ' as last time' : '') + '.', 'data-a="stockNow"', tag('warn', 'To do'), 'stockrow') + '</div>';
+  }
   /* the work of the day in steps: 1 menu, 2 quantities, 3 count of the people, 4 leftovers (where they are counted) */
   var skd = sk ? sk.data : {}, noMenu = !dm.saved && skd.menu, noBefore = !b && skd.before, noAfter = !a && skd.after;
   var pes = countMeals().map(function (m) { return eatGet(db, 'people', c, d, m); });

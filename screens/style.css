@@ -261,4 +261,13 @@ button, a, label, select, input, textarea, [data-a] { touch-action: manipulation
 body.cmpick { cursor: crosshair; }
 body.cmpick main *:hover, body.cmpick nav *:hover { outline: 2px solid var(--danger); outline-offset: 1px; }
 .cmon { margin: 0; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-left: 3px solid var(--line-strong); border-radius: 4px; overflow-wrap: anywhere; }
+/* beta 1.55 */
+.stockrem { margin: 0 0 var(--space-3); border: 2px solid #c58a00; border-radius: var(--radius-control); background: var(--warn-soft); }
+.stockrem .cyp-row, .stockrem .step { background: transparent; }
+.hmfig__sub { font-size: 0.75rem; color: var(--ink-muted); line-height: 1.2; }
+.hmfig__none { font-size: 0.875rem; color: var(--ink-muted); line-height: 1.25; min-height: 1.6rem; }
+.hmrow__figs { grid-template-columns: repeat(3, 1fr); }
+.hmlb__n { display: block; margin: 2px 0 0; padding-left: 0; }
+.hmfig .hmfig__lab { color: var(--ink); font-weight: 600; font-size: 0.8125rem; }
+.hmfig__sub { margin-top: 2px; }
 </style>

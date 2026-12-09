@@ -257,6 +257,9 @@ with sync_playwright() as pw:
     assert 'Change the centre' in body(p) and 'Yes, count Thu 19 Nov · Minsundu' in body(p)
     tapt(p, 'Change the centre'); assert 'Which centre are you counting for?' in body(p); p.locator('[data-a="pickCentre"][data-id="MIN"]').click(); p.wait_for_timeout(150)
     shot(p, '04a_daypick'); today(p)
+    # beta 1.55 (Mauro, 9/12): no weekly stock count this week yet: a reminder at the top of the Daily, it opens the count of this week
+    assert 'Weekly stock count: not done this week' in body(p); p.locator('[data-a="stockNow"]').click(); p.wait_for_timeout(300); assert p.evaluate("[S.scr, S.week]") == ['endweek', '2026-11-16'], p.evaluate("[S.scr, S.week]")
+    p.locator('nav [data-to="today"]').click(); p.wait_for_timeout(300)
     # beta 1.3: the plan of the week, written by the kitchen (Enter data): read from the photo of the paper, then corrected by hand
     p.locator('nav [data-to="week"]').click(); p.wait_for_timeout(200)
     dayOpen(p); t = body(p); assert '1. Menu of the week' in t and 'To do' in t, t[:600]
@@ -578,6 +581,8 @@ with sync_playwright() as pw:
     # the app left open overnight: the next day starts on the new date
     p.evaluate("S.today = S.date = eatAddDays(todayStr(), -1); newDay()"); p.wait_for_timeout(100)
     today(p); assert p.evaluate('S.date === todayStr()') and 'Which day' not in body(p)
+    # beta 1.55 (Mauro, 9/12): no weekly stock count this week: a reminder at the top of the Daily, it opens the count of this week
+    hasC = p.evaluate("!!eatWeekCount(view(), S.sess.centre, eatMonday(todayStr()), 'endweek')"); assert ('Weekly stock count: not done this week' in body(p)) == (not hasC), hasC
     # comment
     p.locator('[data-a="comment"]').click(); p.locator('#cmbar [data-cm="page"]').click(); p.fill('#ct', 'Test comment from Anna'); tapt(p, 'Save the comment'); p.wait_for_timeout(800)
     # after the comment the person is back on the page the comment is about

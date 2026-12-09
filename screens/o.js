@@ -1161,6 +1161,7 @@ A.ovBack = function () { var ids = OVSECS.map(function (x) { return x[0]; }), wa
 A.ovCentreSel = function (el) { S.ovC = el.value; S.keepScroll = true; render(); };
 A.ovOpen = function (el) { S.ovC = el.getAttribute('data-id'); go('ovcentre'); };
 A.ovAll = function () { S.ovC = ''; go('overview'); };
+A.stockNow = function () { S.week = eatMonday(todayStr()); go('endweek'); };   /* beta 1.55: the reminder of the weekly stock count on the Daily */
 A.ovValid = function () { queue({ kind: 'entry', e: { type: 'dvalid', centre: S.ovC, date: S.ovD, meal: '', data: { ok: true }, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); okSignal(); S.keepScroll = true; render(); };
 A.ovUnvalid = function () { queue({ kind: 'entry', e: { type: 'dvalid', centre: S.ovC, date: S.ovD, meal: '', data: { ok: false }, by: S.sess.nid || '', byName: myName() || 'Overview', at: nowIso() } }); S.keepScroll = true; render(); };
 /* the office opens the pages of who counts for this centre and this day; Overview in the bar brings it back */
